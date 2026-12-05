@@ -1,0 +1,23 @@
+[package]
+name = "vod-media"
+description = "FLV recordings as FilmCraft media sources: GOP-aware H.264 / HEVC video and AAC audio over vod-flv"
+version = "0.1.0"
+workspace = "../../../native/filmcraft"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+vod-flv = { workspace = true }
+filmcraft-media = { workspace = true }
+filmcraft-codecs = { workspace = true }
+filmcraft-isobmff = { workspace = true }
+filmcraft-time = { workspace = true }
+filmcraft-frame = { workspace = true }
+filmcraft-bitstream = { workspace = true }
+craft-video = { workspace = true }
+craft-audio = { workspace = true }

@@ -1,0 +1,47 @@
+name: CI (Windows)
+
+# Windows only. Every push runs fmt, clippy and a build of the desktop app.
+# This repository ships only the core code (no dev-docs, no VOD unit tests), so the
+# test steps of the development repository are not run here.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  # a running check finishes; only the newest waiting push runs after it
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: native/filmcraft
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/filmcraft -> target
+      - name: fmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy -p vod-flv -p vod-store -p vod-media -p vod-signals -p vod-asr -p filmcraft-engine -p filmcraft-ui-egui -p filmcraft --all-targets --locked --keep-going -- -D warnings
+      - name: layers
+        run: cargo xtask layers
+      - name: build
+        run: cargo build -p filmcraft --locked

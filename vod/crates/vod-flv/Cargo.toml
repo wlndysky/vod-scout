@@ -1,0 +1,12 @@
+[package]
+name = "vod-flv"
+description = "FLV demuxer for live-stream recordings: H.264, HEVC (codec id 12 and enhanced FLV) and AAC"
+version = "0.1.0"
+workspace = "../../../native/filmcraft"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true

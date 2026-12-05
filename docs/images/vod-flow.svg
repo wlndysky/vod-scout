@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="VOD Scout 流程：录播 → 本地字幕识别 → 高能信号 → AI 分析 → 候选片段与标题 → 审看与微调 → 出片；中间三步由一键「分析这场录播」完成">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17141f"/>
+      <stop offset="1" stop-color="#1d1730"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2440"/>
+      <stop offset="1" stop-color="#221d35"/>
+    </linearGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#6a3fd6"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8b7fb8"/>
+    </marker>
+    <style>
+      .t  { font: 600 17px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #f1edff; }
+      .th { font: 600 17px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #ffffff; }
+      .s  { font: 400 12.5px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #a99fcc; }
+      .n  { font: 600 11px "JetBrains Mono","Cascadia Mono",Consolas,monospace; fill: #8b7fb8; letter-spacing: 1px; }
+      .b  { font: 600 13px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #c4b5fd; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="300" rx="18" fill="url(#bg)"/>
+
+  <!-- one click covers transcription, signals and AI -->
+  <path d="M188 70 V58 H700 V70" fill="none" stroke="#8b5cf6" stroke-width="1.5" stroke-opacity="0.7"/>
+  <rect x="352" y="44" width="184" height="28" rx="14" fill="#2b2147" stroke="#8b5cf6" stroke-opacity="0.7"/>
+  <text x="444" y="63" text-anchor="middle" class="b">一键「分析这场录播」</text>
+
+  <!-- stages -->
+  <g>
+    <rect x="22" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
+    <text x="38" y="120" class="n">01</text>
+    <text x="92" y="150" text-anchor="middle" class="t">录播</text>
+    <text x="92" y="172" text-anchor="middle" class="s">FLV / MP4</text>
+  </g>
+  <g>
+    <rect x="190" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
+    <text x="206" y="120" class="n">02</text>
+    <text x="260" y="150" text-anchor="middle" class="t">本地字幕识别</text>
+    <text x="260" y="172" text-anchor="middle" class="s">SenseVoice · 本机 CPU</text>
+  </g>
+  <g>
+    <rect x="358" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
+    <text x="374" y="120" class="n">03</text>
+    <text x="428" y="150" text-anchor="middle" class="t">高能信号</text>
+    <text x="428" y="172" text-anchor="middle" class="s">不联网 · 秒级</text>
+  </g>
+  <g>
+    <rect x="526" y="96" width="140" height="92" rx="14" fill="url(#hot)"/>
+    <text x="542" y="120" class="n" style="fill:#e9ddff">04</text>
+    <text x="596" y="150" text-anchor="middle" class="th">AI 分析</text>
+    <text x="596" y="172" text-anchor="middle" class="s" style="fill:#e9ddff">整场读一次 · 分段问</text>
+  </g>
+  <g>
+    <rect x="694" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
+    <text x="710" y="120" class="n">05</text>
+    <text x="764" y="150" text-anchor="middle" class="t">候选片段</text>
+    <text x="764" y="172" text-anchor="middle" class="s">标题 + 两个备选</text>
+  </g>
+  <g>
+    <rect x="862" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
+    <text x="878" y="120" class="n">06</text>
+    <text x="932" y="150" text-anchor="middle" class="t">审看 / 微调</text>
+    <text x="932" y="172" text-anchor="middle" class="s">保留 · 舍弃 · 精剪</text>
+  </g>
+  <g>
+    <rect x="1030" y="96" width="148" height="92" rx="14" fill="url(#node)" stroke="#8b5cf6" stroke-opacity="0.8"/>
+    <text x="1046" y="120" class="n">07</text>
+    <text x="1104" y="150" text-anchor="middle" class="t">出片</text>
+    <text x="1104" y="172" text-anchor="middle" class="s">视频 + SRT + 文案</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#8b7fb8" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="164" y1="142" x2="186" y2="142"/>
+    <line x1="332" y1="142" x2="354" y2="142"/>
+    <line x1="500" y1="142" x2="522" y2="142"/>
+    <line x1="668" y1="142" x2="690" y2="142"/>
+    <line x1="836" y1="142" x2="858" y2="142"/>
+    <line x1="1004" y1="142" x2="1026" y2="142"/>
+  </g>
+
+  <!-- what feeds in and what comes out -->
+  <g>
+    <path d="M92 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <text x="92" y="244" text-anchor="middle" class="s">+ 弹幕 XML（可选）</text>
+    <path d="M428 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <text x="428" y="244" text-anchor="middle" class="s">SC 致谢 · 念 SC · 笑声 · 弹幕高峰</text>
+    <path d="M764 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <text x="764" y="244" text-anchor="middle" class="s">理由 · 引用原话 · 本地核对</text>
+    <path d="M1104 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <text x="1104" y="244" text-anchor="middle" class="s">一条一个文件夹</text>
+  </g>
+  <text x="600" y="280" text-anchor="middle" class="s" style="fill:#6f6590">1 小时 42 分钟的录播：转写约 1 分钟 · AI 约 20 秒 · 不到 1.5 万 token</text>
+</svg>

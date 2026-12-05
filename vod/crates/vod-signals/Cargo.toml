@@ -1,0 +1,15 @@
+[package]
+name = "vod-signals"
+description = "VOD Scout's moment signals: thanks for Super Chats and memberships, laughter and applause, chat peaks, and chat-log calibration"
+version = "0.1.0"
+workspace = "../../../native/filmcraft"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }

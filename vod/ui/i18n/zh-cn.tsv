@@ -1,0 +1,339 @@
+# VOD Scout's own Chinese (zh-CN) rows, appended to FilmCraft's catalog at build time.
+# Same columns: context <TAB> source <TAB> translation.
+	VOD Scout	录播选段
+	Subtitle files	字幕文件
+	Danmaku XML	弹幕 XML
+	Candidates	候选
+	Danmaku	弹幕
+	Audition	试听
+	Skip	舍弃
+	Accepted	已接受
+	Rejected	已跳过
+	Pending	待定
+	Accept	接受
+	Reject	跳过
+	Manual candidate	手动选段
+	About VOD Scout	关于 VOD Scout
+	Based on FilmCraft.	基于 FilmCraft。
+	VOD transcript analysis	录播字幕分析
+	Cancel {label}	取消{label}
+	Punchline	台词笑点
+	Turning point	叙述转折
+	Conflict	观点交锋
+	Emotional peak	情绪表达
+	Reveal	关键信息
+	Questions and answers	字幕问答
+	Demonstration	操作解说
+	Interaction	台词互动
+	Other subtitle evidence	字幕线索
+	Cannot complete this action: {detail}	无法完成此操作：{detail}
+	AI provider returned HTTP {detail}	AI 服务返回 HTTP {detail}
+	Invalid saved review: {detail}	已保存的审核数据无效：{detail}
+	Analysis complete: {count} new locally verified candidates	分析完成：新增 {count} 个经本地校验的候选片段
+	select a media source	请选择媒体素材
+	source removed	素材已移除
+	open a source first	请先打开素材
+	not root media	请选择原始媒体素材
+	range must be inside the original source	片段范围必须位于原始素材内
+	range is shorter than one source frame	片段范围不足一帧
+	title needs 1–160 printable characters	标题需包含 1–160 个可显示字符
+	candidate limit reached	已达到候选片段数量上限
+	candidate not found	找不到该候选片段
+	choose SRT or WebVTT	请选择 SRT 或 WebVTT 字幕
+	Transcribe this source in the native Text panel first	请先在原生“文本”面板转录此素材
+	Confirm transcript-only network consent first	请先同意仅发送字幕文本进行联网分析
+	analysis already running	分析已在进行中
+	Import subtitles or use a local Whisper transcript first	请先导入字幕或使用本地 Whisper 转录文稿
+	XML must be UTF-8	XML 必须采用 UTF-8 编码
+	XML root must be i	XML 根元素必须是 i
+	no valid events	没有有效的弹幕事件
+	accept at least one candidate	请先接受至少一个候选片段
+	choose output folder	请选择输出文件夹
+	source gone	素材已不存在
+	choose a file-backed VOD source	请选择来自本地文件的录播素材
+	original media is unavailable; relink before exporting	原始媒体不可用，请重新链接后再导出
+	queue did not accept source-only sequence	导出队列未接受原素材独立序列
+	Cannot encode request	无法编码分析请求
+	Too many cues for one analysis request	单次分析请求中的字幕过多
+	Cannot initialize AI connection	无法初始化 AI 连接
+	AI provider request failed	AI 服务请求失败
+	AI provider response is too large	AI 服务响应过大
+	Cannot read AI provider response	无法读取 AI 服务响应
+	AI provider returned invalid JSON	AI 服务返回的 JSON 无效
+	AI provider returned no answer	AI 服务未返回回答
+	AI provider returned invalid candidate JSON	AI 服务返回的候选片段 JSON 无效
+	AI provider returned invalid proposals	AI 服务返回的候选建议无效
+	Project changed; discarded analysis	项目已更改，已丢弃分析结果
+	Transcript changed; discarded analysis	转录文稿已更改，已丢弃分析结果
+	A single subtitle cue exceeds the request window limit	单条字幕超过分析请求窗口上限
+	Invalid proposals	候选建议无效
+	cancelled	已取消
+	Source item is unavailable	素材不可用
+	Audition range is outside the source	试听范围超出素材或为空
+	Open a media file in the Source monitor first	请先在素材监视器中打开媒体文件
+	Source media is offline: use Link Media first	素材媒体已离线，请先使用“链接媒体”
+	Source clip has no playable duration	素材片段没有可播放的时长
+	Source marked range is empty	素材标记范围为空
+	Open Candidate Edit	打开候选片段剪辑
+	Import subtitles	导入字幕
+	No subtitles	无字幕
+	Analyzing	分析中
+	Loading speech model	加载语音模型
+	Decoding source audio	读取素材音频
+	Transcribing source audio	识别素材语音
+	Labelling speakers	标注说话人
+	Close Tab Group	关闭面板组
+	Minimize	最小化
+	API key	API 密钥
+	No active AI provider profile	尚未启用大模型配置
+	AI provider profile not found	找不到大模型配置
+	AI provider name is required	请填写配置名称
+	AI provider model is required	请填写模型标识
+	Invalid AI provider base URL	API 基础地址无效
+	AI provider URL must use HTTPS (HTTP is allowed only for loopback)	API 地址须使用 HTTPS；仅本机回环地址允许 HTTP
+	AI provider URL must not contain credentials, query, or fragment	API 地址不可包含用户名密码、查询参数或片段
+	AI provider API key is required	请填写 API 密钥
+	Invalid AI provider API key	API 密钥无效
+	AI provider configuration changed; confirm the destination again	大模型配置已更改，请重新确认发送目标
+	Cannot start AI connection probe	无法启动连接测试
+	AI connection probe stopped unexpectedly	连接测试意外停止
+speech-language	English	英语
+	Authentication	身份验证
+	OpenAI Chat Completions	OpenAI Chat Completions
+	OpenAI Responses	OpenAI Responses
+	Anthropic Messages	Anthropic Messages
+	Google Generative AI	Google Generative AI
+	Amazon Bedrock	Amazon Bedrock
+	Bearer token	Bearer 令牌
+	AWS Signature V4	AWS 签名 V4
+	AWS region	AWS 区域
+	AWS SigV4 authentication requires Amazon Bedrock format	AWS 签名 V4 身份验证需选择 Amazon Bedrock 接口格式
+	AWS region is required for SigV4 authentication	AWS 签名 V4 身份验证必须填写 AWS 区域
+	AWS region is only used for SigV4 authentication	AWS 区域仅用于 AWS 签名 V4 身份验证
+	Invalid AWS signing credentials	AWS 签名凭据无效
+	AWS credentials exceed secure storage limit	AWS 凭据超出安全存储容量限制
+	Credentials do not match the selected authentication method	凭据与所选身份验证方式不匹配
+	AI provider reached the output token limit before completing an answer	AI 服务在完成回答前已达到输出令牌上限
+	AI provider returned reasoning without a final answer	AI 服务仅返回了推理过程，未返回最终回答
+	Default Folders	默认文件夹
+	Default Folders…	默认文件夹…
+	Materials	素材
+	Finished Exports	成品
+	Empty uses the folder next to the running VOD executable. Existing folders and files are never moved.	留空时使用运行中的 VOD 程序旁的文件夹。不会移动现有文件夹或文件。
+	Environment Check	环境检测
+	Cannot start AI model discovery	无法启动模型列表获取
+	AI model discovery stopped unexpectedly	模型列表获取意外停止
+	AI provider returned an invalid model list	AI 服务返回的模型列表无效
+	AI model discovery exceeded its safety limit; enter a model ID manually	模型列表超出安全读取上限，请手动填写模型标识
+	Saved AI credentials do not match the draft connection; enter credentials again	已保存凭据与草稿连接不匹配，请重新填写凭据
+	Model discovery is unavailable for Bedrock runtime connections; enter a model ID manually	Bedrock 运行时接口不提供模型列表，请手动填写模型标识
+	Readable	可读取
+	Not installed (optional)	未安装（可选）
+	Needs attention	需处理
+	Check again	重新检测
+	Projects folder	项目文件夹
+	Materials folder	素材文件夹
+	Finished exports folder	成品导出文件夹
+	configured	自定义路径
+	A file blocks this folder.	同名文件阻止创建或使用此文件夹。
+	Folder is missing.	文件夹不存在。
+	Folder is inaccessible.	无法访问此文件夹。
+	Executable directory unavailable; cannot resolve default folder.	无法确定程序目录，无法解析默认文件夹。
+	Fix the folder beside VOD or select a custom path in Default Folders settings.	修复 VOD 旁的文件夹，或在“默认文件夹”设置中选择自定义路径。
+	built-in	内置
+	beside VOD executable	VOD 程序同目录
+	missing	缺失
+	unknown	未知
+	Folder is readable; write access was not tested.	文件夹可读取；未检测写入权限。
+	All statuses	全部状态
+	Kept	保留
+	Skipped	舍弃
+	AI	AI
+	Thanks	SC 致谢
+	Danmaku peak	弹幕高峰
+	Manual	手动
+	This recording's review data could not be read	无法读取这场录播的选段数据
+	Import a recording	导入一场录播
+	Then let AI find its highlights.	然后让 AI 找出高能片段。
+	Import Recording…	导入录播…
+	{count} candidates · {kept} kept	{count} 个候选 · 保留 {kept}
+	Recording · {name}	录播 · {name}
+	Search titles	搜索标题
+	Resize candidate properties	调整候选属性区高度
+	Export {count}	出片 {count}
+	Keep	保留
+	Delete candidate	删除候选
+	Add candidate from Source In/Out	用源监视器入出点添加候选
+	Choose an exports folder in Settings > Default Folders.	请在 设置 > 默认文件夹 中选择成品文件夹。
+	No matching candidates	没有匹配的候选
+	Play range	播放此段
+	Mark pending	改回待定
+	Refine in Timeline	在时间线中精剪
+	No candidates yet	还没有候选
+	Transcribe the recording, find superchat thanks and let AI pick highlights.	自动转写字幕、识别 SC 致谢，并由 AI 找出高能片段。
+	Analyze This Recording	分析这场录播
+	Add Manually	手动添加
+	Select a candidate to see its properties	选择一个候选查看属性
+	Origin	来源
+	Reason	理由
+	Subtitles	字幕
+	{events} events · {users} senders	{events} 条 · {users} 人
+	No subtitles or danmaku yet	暂无字幕或弹幕
+	Recording overview	录播概览
+	Set up an AI service first.	请先配置 AI 服务。
+	Analysis steps	分析步骤
+	Analyzing…	分析中…
+	Import Subtitles…	导入字幕…
+	Transcribe Locally	本地转写
+	Find Highlights with AI	AI 找高能片段
+	Needs subtitles first	需要先有字幕
+	Import Danmaku XML…	导入弹幕 XML…
+	AI Services…	AI 服务…
+	Speech Model…	语音模型…
+	Transcribing subtitles	正在转写字幕
+	AI finding highlights	AI 正在找高能片段
+	Service	服务
+	Address	地址
+	Send	发送
+	{events} events	{events} 条
+	Recording Review	录播选段
+	Recording Review…	录播选段…
+	Environment Check…	环境检测…
+	VOD Settings	VOD设置
+	AI Services and Speech…	AI 服务与语音识别…
+	Recording Review Workspace	录播选段工作区
+	AI Service	AI 服务
+	AI services, subtitle recognition and the environment check are in the desktop app.	AI 服务、字幕识别与环境检测仅在桌面版中提供。
+	API Key	API 密钥
+	AWS Region	AWS 区域
+	Access Key ID	访问密钥 ID
+	Add Service	添加服务
+	Available Models	可用模型
+	Bearer Token	Bearer 令牌
+	Cannot start the environment check.	无法开始环境检测。
+	Check Again	重新检测
+	Checking…	正在检测…
+	Connected	连接成功
+	Copy Details	复制详情
+	Create Folder	创建文件夹
+	Download ({size})	下载（{size}）
+	Downloading…	正在下载…
+	Downloading… {done} of {total}	正在下载… {done} / {total}
+	Environment	运行环境
+	Everything required is ready.	必需项均已就绪。
+	Found	已找到
+	Get List	获取列表
+	Getting List…	正在获取…
+	Installed	已安装
+	Location: {path}	位置：{path}
+	New Service	新服务
+	Not installed	未安装
+	Optional	可选
+	Remove Service	移除服务
+	Saved · leave empty to keep it	已保存 · 留空则保持不变
+	Secret Access Key	秘密访问密钥
+	Session Token	会话令牌
+	Some items need attention.	有项目需要处理。
+	Subtitle Recognition	字幕识别
+	Test Connection	测试连接
+	Testing…	正在测试…
+	The environment check stopped unexpectedly. Check again.	环境检测意外中止，请重新检测。
+	The service listed no models. Type the model name instead.	该服务没有返回模型列表，请直接填写模型名称。
+	Use this service to analyse recordings	分析录播时使用此服务
+	{name} (in use)	{name}（使用中）
+	{service}: {error}	{service}：{error}
+	Checks the speech model and the AI service recording review needs.	检查录播选段所需的语音模型和 AI 服务。
+	Choose a folder for speech models (the application is on the system drive)	请选择语音模型文件夹（程序位于系统盘）
+	Choose a folder for speech models ({e})	请选择语音模型文件夹（{e}）
+	Choose…	选择…
+	Download the speech model first (VOD Settings ▸ AI Services and Speech)	请先下载语音模型（VOD设置 ▸ AI 服务与语音）
+	Downloading {file}	正在下载 {file}
+	Model Folder	模型文件夹
+	Recognize Speech	识别语音
+	Speech model download	语音模型下载
+	Speech recognition	语音识别
+	Speech recognition complete: {lines} subtitle lines	语音识别完成：{lines} 行字幕
+	Speech recognition stopped: {e}	语音识别已停止：{e}
+	Speech recognition stopped; it continues from here next time	语音识别已停止，下次从这里继续
+	Recognising speech	正在识别语音
+	Speech recognition complete: {lines} subtitle lines; {seconds} s of damaged audio skipped	语音识别完成：{lines} 行字幕；跳过了 {seconds} 秒损坏的音频
+	Speech Model	语音模型
+	speech recognition is already running; wait for it to finish	语音识别正在进行，请等待完成
+	Speech recognition stopped: {detail}	语音识别已停止：{detail}
+	Super Chat thanks	SC 致谢
+	Laughter	笑声
+	Applause	掌声
+	Chat peak	弹幕高峰
+	Laughter or applause	笑声或掌声
+	Find Highlights	找高能片段
+	Found {found} highlights; they are waiting in the candidates	找到 {found} 个高能片段，已放进候选
+	Recognise speech or import subtitles or a chat log first	请先识别字幕，或导入字幕或弹幕
+	this recording has no work database entry	工作库里没有这场录播
+	Find Highlights Without AI	不用 AI 找高能片段
+	Needs subtitles or danmaku first	需要先有字幕或弹幕
+	No new highlights found	没有找到新的高能片段
+	Proofreading complete: {lines} lines to check	校对完成：{lines} 行字幕待你核对
+	Proofreading stopped: {detail}	校对已停止：{detail}
+	Proofreading complete: nothing to correct	校对完成：没有需要改的地方
+	proofreading is already running	校对已经在进行中
+	AI proofreading	AI 校对字幕
+	accept a suggestion first	请先接受至少一条建议
+	Recognise speech or import subtitles first	请先识别字幕或导入字幕
+	Proofread Subtitles with AI	AI 校对字幕
+	Proofreading Suggestions…	校对建议…
+	Proofreading Suggestions	校对建议
+	Wrong words	错字
+	Not smooth	不通顺
+	Ignore	忽略
+	Apply {count} Accepted	应用 {count} 条已接受的建议
+	Corrected {changed} lines in a new subtitle version	已在新的字幕版本里改正 {changed} 行
+	Open Whole Recording with Subtitles	整场录播带字幕开成序列
+	Opened the whole recording as a sequence with {lines} subtitle lines	已把整场录播开成序列，带 {lines} 行字幕
+	Imported	导入的
+	Recognized	识别的
+	AI proofread	AI 校对
+	Subtitle Version	字幕版本
+	Using subtitles: {name}	正在使用字幕：{name}
+	Align Danmaku with Subtitles ({seconds} s)	弹幕对齐字幕（{seconds} 秒）
+	Clips exported to {folder}	切片已导出到 {folder}
+	Could not import {name}: {error}	无法导入 {name}：{error}
+	Imported the subtitles and danmaku saved beside this recording	已导入这场录播旁边的同名字幕和弹幕
+	Import Subtitles and Danmaku Saved Beside the Recording	导入录播旁边的同名字幕和弹幕
+	Finds the moments in livestream recordings worth clipping.	从直播录播里找出值得切的片段。
+	SenseVoice Small by Tongyi Lab, Alibaba Group (FunAudioLLM), under the FunASR Model License; ONNX export by the sherpa-onnx project.	SenseVoice Small，阿里巴巴通义实验室（FunAudioLLM）出品，遵循 FunASR 模型许可；ONNX 版本由 sherpa-onnx 项目转换。
+	FunASR Model License	FunASR 模型许可
+	Runs on ONNX Runtime by Microsoft, under the MIT License.	推理使用微软的 ONNX Runtime（MIT 许可）。
+	Downloading the speech model	正在下载语音模型
+	Downloading the speech model; transcription starts when it finishes.	正在下载语音模型，下载完成后自动开始转写。
+	Download	下载
+	Download Speech Model?	下载语音模型？
+	Transcription needs the speech model {name} first. It starts by itself once the download finishes.	转写需要先下载语音模型 {name}，下载完成后自动开始转写。
+	Exporting {count} clips…	正在导出 {count} 条片段…
+	Candidate added; adjust its In and Out in the Source monitor.	已添加候选，请在源监视器里调整入点和出点。
+	Saved as a new subtitle version; switch to it in Subtitle Version	已另存为新的字幕版本，可在“字幕版本”中切换
+	Reading Super Chats	念 SC 互动
+	Analysis stopped: {count} candidates kept	分析已停止，保留了 {count} 个候选
+	Keep at least one candidate first	请先保留至少一个候选
+	Select a candidate first	请先选中一个候选
+	More tools	更多工具
+	No speech was recognized in this recording	这场录播里没有识别到语音
+	API Format	接口格式
+	Base URL	Base URL
+	e.g. DeepSeek	例如 DeepSeek
+	Analyze with AI	用 AI 分析
+	Proofread with AI	用 AI 校对字幕
+	AI is reading the whole recording	AI 正在读整场字幕
+	AI is reading part {part} of {parts}	AI 正在读 第 {part} / {parts} 段
+	Alternative titles	备选标题
+	· {duration}	· 时长 {duration}
+	AI analysis stopped: {detail}	AI 分析中断：{detail}
+	Set In and Out in the Source monitor first	先在源监视器里标好入点和出点
+	No suggestions	没有校对建议
+	Merge with Next	与下一个合并
+	Accept Selected	接受所选
+	Ignore Selected	忽略所选
+	Listen	试听
+	All sources	全部来源
+	Local signals	本地信号
+	Hardware Encoding	硬件编码
+	Use the hardware encoder when available	可用时使用硬件编码器

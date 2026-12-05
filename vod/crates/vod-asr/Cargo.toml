@@ -1,0 +1,17 @@
+[package]
+name = "vod-asr"
+description = "VOD Scout's local speech recognition: SenseVoice-Small on ONNX Runtime (CPU), a Kaldi filterbank front end and energy-based speech segmentation"
+version = "0.1.0"
+workspace = "../../../native/filmcraft"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+filmcraft-speech = { workspace = true, features = ["download"] }
+serde = { workspace = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
