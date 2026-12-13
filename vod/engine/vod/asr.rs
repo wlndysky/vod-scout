@@ -7,26 +7,27 @@
 //! never on the system drive by default. Recognition runs on the CPU only: a graphics driver fault
 //! cannot be caught and would end the application hours into a recording.
 //!
-//! A stretch the file cannot decode, or the model cannot read, is skipped (silence in the
-//! subtitles) instead of ending the run; only a long run of failures stops it.
+//! Individual codec errors may be concealed by the source, and isolated model errors produce no
+//! subtitles. An unreadable audio window stops the run at the last readable point.
 
 use crate::commands::bad;
-use crate::{Result, Session};
-use filmcraft_project::ItemId;
+use crate::media_pool::MediaPool;
+use crate::{Result, Services, Session};
+use filmcraft_media::SharedSource;
+use filmcraft_project::{ItemId, MediaRef, Project};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use vod_asr::{ModelInfo, Recognizer};
 use vod_store::{Store, TranscriptSource};
 
 const DIR_KEY: &str = "asr.modelsDir";
 const MODEL_KEY: &str = "asr.model";
-const RATE: usize = vod_asr::SAMPLE_RATE;
+pub(super) const RATE: usize = vod_asr::SAMPLE_RATE;
 /// Audio decoded ahead of recognition.
 const BLOCK_SECONDS: usize = 60;
-/// Blocks in a row that fail to decode before the run stops (a broken file, not a damaged stretch).
-const MAX_BAD_BLOCKS: usize = 5;
 /// Stretches in a row the model fails on before the run stops.
 const MAX_BAD_CHUNKS: usize = 20;
 
@@ -37,10 +38,7 @@ fn setting_str(db: &Store, key: &str) -> Option<String> {
 /// Whether `dir` can hold models: it can be created and written.
 fn writable(dir: &Path) -> std::result::Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let probe = dir.join(".vod-scout-write-test");
-    std::fs::write(&probe, b"ok").map_err(|e| format!("{}: {e}", dir.display()))?;
-    let _ = std::fs::remove_file(probe);
-    Ok(())
+    crate::environment::probe_writable(dir).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 fn on_system_drive(path: &Path) -> bool {
@@ -74,8 +72,58 @@ fn recognizer(dir: &Path, model: &'static ModelInfo) -> std::result::Result<Arc<
     Ok(Arc::new(Recognizer::load(dir, model, vod_asr::default_workers()).map_err(|e| e.to_string())?))
 }
 
+/// Use a private decoder when possible, then share the pool's live source. An offline fallback
+/// can be a slate that supplies silence; reopen the original so the job gets the actual error.
+pub(super) fn audio_source(project: &Project, pool: &MediaPool, services: &dyn Services, item: ItemId) -> std::result::Result<SharedSource, String> {
+    if let Some(source) = pool.own_source(project, item, services) {
+        return Ok(source);
+    }
+    if pool.offline_status(item).is_none()
+        && let Some(source) = pool.full_res_source(project, item, services)
+        && pool.offline_status(item).is_none()
+        && !filmcraft_media::pending::is_set()
+    {
+        return Ok(source);
+    }
+    // The pool also reports an offline status for unsupported video with readable audio.
+    let (_, media, _) = project.resolve_media(item).ok_or("source removed")?;
+    let MediaRef::File { path } = &media.media else { return Err("source audio cannot be opened".into()) };
+    let path = pool.follow(path).map_err(|e| e.to_string())?;
+    pool.open_file(&path, services).map_err(|e| e.to_string())
+}
+
+pub(super) fn mono_audio(source: &SharedSource, start: usize, count: usize) -> std::result::Result<Vec<f32>, String> {
+    let mut channels = source.audio(start as i64, count, RATE as u32).map_err(|e| e.to_string())?.channels;
+    Ok(if channels.len() == 1 { channels.pop().unwrap_or_default() } else { craft_asr::transcribe::downmix(&channels) })
+}
+
+pub(super) fn recognise_audio(
+    dir: &Path,
+    model: &'static ModelInfo,
+    language: &str,
+    span: std::ops::Range<usize>,
+    progress: &filmcraft_export::Progress,
+    mut audio: impl FnMut(usize, usize) -> std::result::Result<Vec<f32>, String>,
+    save: impl FnMut(usize, usize, usize, &[vod_store::Cue]) -> std::result::Result<(), String> + Send,
+) -> std::result::Result<usize, String> {
+    let recognizer = recognizer(dir, model)?;
+    let written = recognise_stretches(
+        recognizer.workers(),
+        span.clone(),
+        progress,
+        |to_work, halted| read(span.start, span.end, &mut audio, to_work, halted),
+        |s| recognise(&recognizer, language, s),
+        save,
+    )?;
+    Ok(written.done)
+}
+
 fn db(s: &Session, cmd: &str) -> Result<Arc<Store>> {
     s.vod_db().map_err(|e| bad(cmd, e))
+}
+
+fn downloads(s: &Session) -> impl Iterator<Item = (&crate::Job, &'static str)> {
+    s.vod_asr_downloads.iter().filter_map(|&(id, model)| s.jobs.iter().find(|job| job.id == id).map(|job| (job, model)))
 }
 
 /// `vod.asr.status {}`: the recommended and selected model, the models folder and which models
@@ -84,6 +132,17 @@ pub(super) fn status(s: &mut Session, _: &Value) -> Result<Value> {
     let db = db(s, "vod.asr.status")?;
     let dir = models_dir(&db);
     let recommended = vod_asr::recommended();
+    let mut downloading = Vec::new();
+    let mut download_errors = serde_json::Map::new();
+    for (job, model) in downloads(s) {
+        match job.result.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            None => downloading.push(json!({"job": job.id, "model": model})),
+            Some(Err(error)) if error != "cancelled" => {
+                download_errors.insert(model.into(), json!(error));
+            }
+            _ => {}
+        }
+    }
     let models: Vec<Value> = vod_asr::catalogue()
         .iter()
         .map(|m| {
@@ -99,7 +158,8 @@ pub(super) fn status(s: &mut Session, _: &Value) -> Result<Value> {
         "modelsDir": dir.as_ref().ok().map(|d| d.display().to_string()),
         "modelsDirError": dir.err(),
         "models": models,
-        "downloading": s.vod_asr_downloads.iter().map(|d| json!({"job": d.0, "model": d.1})).collect::<Vec<_>>(),
+        "downloading": downloading,
+        "downloadErrors": download_errors,
     }))
 }
 
@@ -117,6 +177,9 @@ pub(super) fn select(s: &mut Session, p: &Value) -> Result<Value> {
 /// `vod.asr.folder {path}`: keep models in `path` (created when missing; must be writable).
 pub(super) fn folder(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "vod.asr.folder";
+    if downloads(s).any(|(job, _)| job.result.lock().unwrap_or_else(|e| e.into_inner()).is_none()) {
+        return Err(bad(cmd, "Wait for the speech model download to finish before changing the model folder."));
+    }
     let path = p["path"].as_str().filter(|p| !p.trim().is_empty()).ok_or_else(|| bad(cmd, "need a folder `path`"))?;
     let dir = PathBuf::from(path);
     if !dir.is_absolute() {
@@ -124,25 +187,26 @@ pub(super) fn folder(s: &mut Session, p: &Value) -> Result<Value> {
     }
     writable(&dir).map_err(|e| bad(cmd, e))?;
     db(s, cmd)?.set_setting(DIR_KEY, &json!(dir.display().to_string())).map_err(|e| bad(cmd, e.to_string()))?;
+    s.vod_asr_downloads.clear();
     Ok(json!({"modelsDir": dir.display().to_string()}))
 }
 
 fn new_job(s: &mut Session, label: &str) -> crate::Job {
     let id = s.jobs.iter().map(|j| j.id).max().unwrap_or(0) + 1;
-    crate::Job { id, label: label.into(), progress: Default::default(), result: Default::default() }
+    crate::Job::new(id, label.into(), crate::JobKind::Other)
 }
 
-/// `vod.asr.download {model, mirror?}`: fetch a model in the background (hf-mirror.com with
-/// `mirror`; the official host falls back to the mirror when it fails).
+/// `vod.asr.download {model, mirror?}`: fetch a model in the background, trying ModelScope first
+/// when `mirror` is true (the default) and Hugging Face first otherwise.
 pub(super) fn download(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "vod.asr.download";
     let model = p["model"].as_str().and_then(vod_asr::find).ok_or_else(|| bad(cmd, "unknown speech model"))?;
-    if s.vod_asr_downloads.iter().any(|d| d.1 == model.id) {
+    if downloads(s).any(|(job, id)| id == model.id && job.result.lock().unwrap_or_else(|e| e.into_inner()).is_none()) {
         return Err(bad(cmd, "this model is already downloading"));
     }
     let store = db(s, cmd)?;
     let dir = models_dir(&store).map_err(|e| bad(cmd, e))?;
-    let mirror = p["mirror"].as_bool().unwrap_or(false);
+    let mirror = p["mirror"].as_bool().unwrap_or(true);
     let job = new_job(s, "Speech model download");
     let (progress, result) = (job.progress.clone(), job.result.clone());
     let run = move || {
@@ -152,21 +216,30 @@ pub(super) fn download(s: &mut Session, p: &Value) -> Result<Value> {
             *progress.status.lock().unwrap_or_else(|e| e.into_inner()) = format!("Downloading {file}");
             !progress.cancel.load(Relaxed)
         };
-        // the other host when the first one fails: the mirror falls back to huggingface.co and back
-        let mut r = vod_asr::download(model, &dir, mirror, &mut report);
-        if r.is_err() && !progress.cancel.load(Relaxed) {
-            r = vod_asr::download(model, &dir, !mirror, &mut report);
+        let mut r = vod_asr::download(model, &dir, mirror, &mut report).or_else(|first| {
+            if progress.cancel.load(Relaxed) {
+                return Err(first);
+            }
+            vod_asr::download(model, &dir, !mirror, &mut report).map_err(|second| {
+                let (preferred, alternate) = if mirror { ("ModelScope", "Hugging Face") } else { ("Hugging Face", "ModelScope") };
+                format!("{preferred}: {first}; {alternate}: {second}")
+            })
+        });
+        if r.is_err() && progress.cancel.load(Relaxed) {
+            r = Err("cancelled".into());
         }
         if let Err(e) = &r {
             *progress.error.lock().unwrap_or_else(|x| x.into_inner()) = Some(e.clone());
         }
-        progress.finished.store(true, Relaxed);
         *result.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.map(|()| filmcraft_export::Report::default()));
+        progress.finished.store(true, Relaxed);
     };
     let run = crate::export_tools::guard_job(job.progress.clone(), job.result.clone(), run);
     std::thread::Builder::new().name("vod-asr-download".into()).spawn(run).map_err(|e| bad(cmd, e.to_string()))?;
     let id = job.id;
     s.jobs.push(job);
+    // Keep only the latest result for each model, including failures, for the settings page.
+    s.vod_asr_downloads.retain(|(_, previous)| *previous != model.id);
     s.vod_asr_downloads.push((id, model.id));
     Ok(json!({"job": id, "model": model.id}))
 }
@@ -175,6 +248,8 @@ pub(super) fn download(s: &mut Session, p: &Value) -> Result<Value> {
 pub struct PendingAsr {
     job: u64,
     item: ItemId,
+    document: u64,
+    db: Arc<Store>,
     recording: i64,
     version: i64,
     output: Arc<Mutex<Option<std::result::Result<Outcome, String>>>>,
@@ -182,16 +257,21 @@ pub struct PendingAsr {
 
 /// The running recognition job of `item`, if any.
 pub fn transcribe_job(s: &Session, item: ItemId) -> Option<u64> {
-    s.vod_asr.iter().find(|j| j.item == item).map(|j| j.job)
+    s.vod_asr.iter().find(|j| j.item == item && j.document == s.document_epoch).map(|j| j.job)
+}
+
+/// Local speech and group recognition share the worker budget.
+pub fn recognition_busy(s: &Session) -> bool {
+    !s.vod_asr.is_empty() || !s.vod_group_jobs.is_empty()
 }
 
 /// `vod.transcribe {item?, model?, language?}`: recognise the recording's speech into a new
-/// subtitle version (or continue the unfinished one of the same model).
+/// subtitle version (or continue the unfinished one with the same model and language).
 pub(super) fn transcribe(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "vod.transcribe";
     let item = super::target(s, p)?;
     // one run at a time: a run already uses every core
-    if !s.vod_asr.is_empty() {
+    if recognition_busy(s) {
         return Err(bad(cmd, "speech recognition is already running; wait for it to finish"));
     }
     let (db, rec) = super::data::recording(s, item).ok_or_else(|| bad(cmd, "this recording has no work database entry"))?;
@@ -205,8 +285,8 @@ pub(super) fn transcribe(s: &mut Session, p: &Value) -> Result<Value> {
     }
     // Preferences ▸ Subtitle Recognition: the default language unless it detects the language
     let ma = &s.prefs.media_analysis;
-    let preferred = if ma.language_auto_detect { "auto".to_string() } else { ma.default_language.clone() };
-    let language = p["language"].as_str().filter(|l| !l.is_empty()).map_or(preferred, str::to_string);
+    let preferred = if ma.language_auto_detect || ma.default_language.is_empty() { "auto" } else { ma.default_language.as_str() };
+    let language = p["language"].as_str().filter(|l| !l.is_empty()).unwrap_or(preferred).to_owned();
     let media = s.project.item(item).and_then(|i| i.as_media()).ok_or_else(|| bad(cmd, "source removed"))?;
     if media.offline || !media.info.has_audio() {
         return Err(bad(cmd, "source has no available audio"));
@@ -215,16 +295,17 @@ pub(super) fn transcribe(s: &mut Session, p: &Value) -> Result<Value> {
     if total == 0 {
         return Err(bad(cmd, "source audio is empty"));
     }
+    super::data::preserve_inline_cues(s, item, &db, rec).map_err(|e| bad(cmd, e))?;
     let unfinished = db
         .transcripts(rec)
         .map_err(|e| bad(cmd, e.to_string()))?
         .into_iter()
-        .find(|t| t.source == TranscriptSource::Recognized && t.model == model.id && !t.complete);
+        .find(|t| t.source == TranscriptSource::Recognized && t.model == model.id && t.language == language && !t.complete);
     let (version, from_ms) = match unfinished {
         Some(t) => (t.id, t.done_ms.max(0)),
-        None => (db.add_transcript(rec, TranscriptSource::Recognized, model.name, model.id, &[], false).map_err(|e| bad(cmd, e.to_string()))?, 0),
+        None => (db.add_recognition_transcript(rec, model.name, model.id, &language).map_err(|e| bad(cmd, e.to_string()))?, 0),
     };
-    let start = usize::try_from(from_ms).unwrap_or(0) * (RATE / 1000);
+    let start = usize::try_from(from_ms).unwrap_or(0).saturating_mul(RATE / 1000).min(total);
     let (project, pool, services) = (s.project.clone(), s.media.clone(), s.services.clone());
     let job = new_job(s, "Speech recognition");
     let progress = job.progress.clone();
@@ -235,16 +316,14 @@ pub(super) fn transcribe(s: &mut Session, p: &Value) -> Result<Value> {
         let work = (|| -> std::result::Result<Outcome, String> {
             *progress.status.lock().unwrap_or_else(|e| e.into_inner()) = "Loading speech model".into();
             let recognizer = recognizer(&dir, model)?;
-            let source = pool
-                .own_source(&project, item, &*services)
-                .or_else(|| pool.full_res_source(&project, item, &*services))
-                .ok_or("source audio cannot be opened")?;
+            let source = audio_source(&project, &pool, &*services, item)?;
             *progress.status.lock().unwrap_or_else(|e| e.into_inner()) = "Recognising speech".into();
-            let audio = |at: usize, n: usize| -> std::result::Result<Vec<f32>, String> {
-                let buffer = source.audio(at as i64, n, RATE as u32).map_err(|e| e.to_string())?;
-                Ok(filmcraft_speech::downmix(&buffer.channels))
-            };
-            run(Run { recognizer: &recognizer, db: &worker_db, version, language: &language, start, total, progress: &progress }, audio)
+            let mut audio = |at, n| mono_audio(&source, at, n);
+            run(
+                Run { workers: recognizer.workers(), db: &worker_db, version, start, total, progress: &progress },
+                |to_work, halted| read(start, total, &mut audio, to_work, halted),
+                |s| recognise(&recognizer, &language, s),
+            )
         })();
         *result.lock().unwrap_or_else(|e| e.into_inner()) = Some(work);
     };
@@ -252,8 +331,9 @@ pub(super) fn transcribe(s: &mut Session, p: &Value) -> Result<Value> {
     std::thread::Builder::new().name("vod-speech-recognition".into()).spawn(run).map_err(|e| bad(cmd, e.to_string()))?;
     let id = job.id;
     s.jobs.push(job);
-    s.vod_asr.push(PendingAsr { job: id, item, recording: rec, version, output });
-    Ok(json!({"job": id, "item": item.0, "version": version, "resumeMs": from_ms, "model": model.id}))
+    s.vod_epoch += 1;
+    s.vod_asr.push(PendingAsr { job: id, item, document: s.document_epoch, db, recording: rec, version, output });
+    Ok(json!({"job": id, "item": item.0, "recording": rec, "version": version, "resumeMs": from_ms, "model": model.id}))
 }
 
 fn ms(samples: usize) -> i64 {
@@ -263,16 +343,15 @@ fn ms(samples: usize) -> i64 {
 /// What a finished run did.
 struct Outcome {
     lines: usize,
-    /// Audio that could not be decoded or recognised, and is silent in the subtitles.
+    /// Audio the model failed to recognise, and is silent in the subtitles.
     skipped_ms: i64,
 }
 
 /// One recognition run: `start..total` (samples) of a recording into subtitle `version`.
 struct Run<'a> {
-    recognizer: &'a Recognizer,
+    workers: usize,
     db: &'a Store,
     version: i64,
-    language: &'a str,
     start: usize,
     total: usize,
     progress: &'a filmcraft_export::Progress,
@@ -311,52 +390,71 @@ struct Written {
 /// the only thing that writes to the database: a transaction per minute of audio, and a resume
 /// point that only moves past stretches that are all written. Channels are bounded, so memory
 /// stays flat however long the recording is.
-fn run(r: Run<'_>, mut audio: impl FnMut(usize, usize) -> std::result::Result<Vec<f32>, String>) -> std::result::Result<Outcome, String> {
-    use std::sync::atomic::AtomicBool;
-    use std::sync::mpsc::sync_channel;
-    let Run { recognizer, db, version, language, start, total, progress } = r;
-    progress.total.store(total.saturating_sub(start) as u64, Relaxed);
-    let workers = recognizer.workers();
+fn run(
+    r: Run<'_>,
+    feed: impl FnOnce(&SyncSender<Stretch>, &dyn Fn() -> bool) -> std::result::Result<bool, String>,
+    recognise: impl Fn(Stretch) -> Heard + Sync,
+) -> std::result::Result<Outcome, String> {
+    let Run { workers, db, version, start, total, progress } = r;
+    let previous_lines = if start == 0 { 0 } else { db.transcript_cue_count(version).map_err(|e| e.to_string())? };
+    let written = recognise_stretches(workers, start..total, progress, feed, recognise, |_, to, _, batch| {
+        db.append_cues(version, batch, ms(to), false).map_err(|e| e.to_string())
+    })?;
+    db.append_cues(version, &[], ms(written.done), true).map_err(|e| e.to_string())?;
+    Ok(Outcome { lines: previous_lines + written.lines, skipped_ms: ms(written.failed) })
+}
+
+fn recognise_stretches(
+    workers: usize,
+    span: std::ops::Range<usize>,
+    progress: &filmcraft_export::Progress,
+    feed: impl FnOnce(&SyncSender<Stretch>, &dyn Fn() -> bool) -> std::result::Result<bool, String>,
+    recognise: impl Fn(Stretch) -> Heard + Sync,
+    save: impl FnMut(usize, usize, usize, &[vod_store::Cue]) -> std::result::Result<(), String> + Send,
+) -> std::result::Result<Written, String> {
+    let start = span.start;
+    progress.total.store(span.end.saturating_sub(start) as u64, Relaxed);
     // set when the writer gives up; the reader and the workers stop too
     let stop = AtomicBool::new(false);
     let halted = || stop.load(Relaxed) || progress.cancel.load(Relaxed);
     let (to_work, work) = sync_channel::<Stretch>(workers * 2);
-    let work = Mutex::new(work);
+    let work = Arc::new(Mutex::new(work));
     let (to_write, heard) = sync_channel::<Heard>(workers * 4);
     let (written, read) = std::thread::scope(|scope| {
         for _ in 0..workers {
-            let (work, to_write, halted) = (&work, to_write.clone(), &halted);
+            let (work, to_write, halted, recognise) = (work.clone(), to_write.clone(), &halted, &recognise);
             scope.spawn(move || {
-                loop {
+                while !halted() {
                     let next = work.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok(s) = next else { break };
                     if halted() {
                         break;
                     }
-                    if to_write.send(recognise(recognizer, language, s)).is_err() {
+                    if to_write.send(recognise(s)).is_err() {
                         break;
                     }
                 }
             });
         }
+        // A blocked send must wake when the last worker exits, even with a full queue.
+        drop(work);
         drop(to_write);
-        let writer = scope.spawn(|| write(db, version, start, progress, heard, &stop));
-        let read = read(start, total, &mut audio, &to_work, &halted);
+        let writer = scope.spawn(|| write(start, progress, heard, &stop, save));
+        let read = feed(&to_work, &halted);
         drop(to_work);
         let written = writer.join().unwrap_or_else(|_| Err("the subtitle writer stopped unexpectedly".to_string()));
         (written, read)
     });
     // the writer's own failure explains a stop best
     let written = written?;
-    let (skipped, reached_end) = read?;
+    let reached_end = read?;
     if progress.cancel.load(Relaxed) {
         return Err("cancelled".into());
     }
     if !reached_end {
         return Err("recognition stopped before the end".into());
     }
-    db.append_cues(version, &[], ms(written.done), true).map_err(|e| e.to_string())?;
-    Ok(Outcome { lines: written.lines, skipped_ms: ms(skipped + written.failed) })
+    Ok(written)
 }
 
 /// Recognise one stretch into subtitle lines.
@@ -382,30 +480,28 @@ fn recognise(recognizer: &Recognizer, language: &str, s: Stretch) -> Heard {
     h
 }
 
-/// Decode `start..total` in order and hand it out in stretches cut at pauses. Undecodable audio
-/// becomes silence unless [`MAX_BAD_BLOCKS`] blocks in a row fail. Returns the samples skipped
-/// and whether the end was reached.
+/// Decode `start..total` in order and hand it out in stretches cut at pauses. On a read error,
+/// enqueue the remaining readable audio before returning the error; never enqueue the failed span.
 fn read(
     start: usize,
     total: usize,
     audio: &mut impl FnMut(usize, usize) -> std::result::Result<Vec<f32>, String>,
-    to_work: &std::sync::mpsc::SyncSender<Stretch>,
-    halted: &impl Fn() -> bool,
-) -> std::result::Result<(usize, bool), String> {
+    to_work: &SyncSender<Stretch>,
+    halted: &dyn Fn() -> bool,
+) -> std::result::Result<bool, String> {
     let (mut base, mut end, mut index) = (start, total, 0u64);
     let mut buf: Vec<f32> = Vec::new();
-    let (mut bad_blocks, mut skipped) = (0, 0);
     loop {
         if halted() {
-            return Ok((skipped, false));
+            return Ok(false);
         }
+        let mut read_error = None;
         // keep at least a block ahead so the last stretch can still end in a pause
         while base + buf.len() < end && buf.len() < BLOCK_SECONDS * RATE {
             let at = base + buf.len();
             let n = (end - at).min(BLOCK_SECONDS * RATE);
             match audio(at, n) {
                 Ok(got) => {
-                    bad_blocks = 0;
                     if got.len() < n {
                         end = at + got.len();
                     }
@@ -414,15 +510,10 @@ fn read(
                         break;
                     }
                 }
-                // a damaged stretch of the file reads as silence, so recognition goes on past it
                 Err(e) => {
-                    bad_blocks += 1;
-                    if bad_blocks >= MAX_BAD_BLOCKS {
-                        return Err(e);
-                    }
-                    log::warn!("speech recognition skipped {n} samples at {at}: {e}");
-                    skipped += n;
-                    buf.resize(buf.len() + n, 0.0);
+                    end = at;
+                    read_error = Some(e);
+                    break;
                 }
             }
         }
@@ -434,13 +525,13 @@ fn read(
             let stretch = Stretch { index, start: base + c.start, end: base + c.end, audio };
             index += 1;
             if to_work.send(stretch).is_err() {
-                return Ok((skipped, false));
+                return Ok(false);
             }
         }
         buf.drain(..cut.min(buf.len()));
         base += cut;
         if eof {
-            return Ok((skipped, true));
+            return read_error.map_or(Ok(true), Err);
         }
     }
 }
@@ -449,12 +540,11 @@ fn read(
 /// resume point only moves past stretches that are all written, so a crash or a stop loses at
 /// most the minute in flight. The version is never marked complete here.
 fn write(
-    db: &Store,
-    version: i64,
     start: usize,
     progress: &filmcraft_export::Progress,
     heard: std::sync::mpsc::Receiver<Heard>,
-    stop: &std::sync::atomic::AtomicBool,
+    stop: &AtomicBool,
+    mut save: impl FnMut(usize, usize, usize, &[vod_store::Cue]) -> std::result::Result<(), String>,
 ) -> std::result::Result<Written, String> {
     let give_up = |e: String| {
         stop.store(true, Relaxed);
@@ -463,6 +553,7 @@ fn write(
     let mut waiting: std::collections::BTreeMap<u64, Heard> = std::collections::BTreeMap::new();
     let mut out = Written { lines: 0, failed: 0, done: start };
     let (mut next, mut flushed, mut bad_chunks) = (0u64, start, 0);
+    let mut flushed_failed = 0;
     let mut batch: Vec<vod_store::Cue> = Vec::new();
     for h in heard {
         waiting.insert(h.index, h);
@@ -488,7 +579,8 @@ fn write(
                 }
             }
             if out.done - flushed >= BLOCK_SECONDS * RATE {
-                db.append_cues(version, &batch, ms(out.done), false).map_err(|e| give_up(e.to_string()))?;
+                save(flushed, out.done, out.failed - flushed_failed, &batch).map_err(&give_up)?;
+                flushed_failed = out.failed;
                 out.lines += batch.len();
                 batch.clear();
                 flushed = out.done;
@@ -497,15 +589,14 @@ fn write(
         }
     }
     if out.done > flushed || !batch.is_empty() {
-        db.append_cues(version, &batch, ms(out.done), false).map_err(|e| give_up(e.to_string()))?;
+        save(flushed, out.done, out.failed - flushed_failed, &batch).map_err(give_up)?;
         out.lines += batch.len();
     }
     Ok(out)
 }
 
-/// Finish recognition runs: put a completed version in use and report the job.
+/// Report completed recognition runs and refresh signals if the version is in use.
 pub(super) fn poll(s: &mut Session) {
-    s.vod_asr_downloads.retain(|(job, _)| s.jobs.iter().any(|j| j.id == *job && j.result.lock().unwrap_or_else(|e| e.into_inner()).is_none()));
     let mut i = 0;
     while i < s.vod_asr.len() {
         let pending = &s.vod_asr[i];
@@ -519,18 +610,19 @@ pub(super) fn poll(s: &mut Session) {
             continue;
         };
         let pending = s.vod_asr.remove(i);
-        // the new version is put in use only when the recording had no subtitles
         let applied = output.and_then(|outcome| {
-            let db = s.vod_db()?;
-            let in_use = db.recording(pending.recording).map_err(|e| e.to_string())?.current_transcript_id;
-            let adopt = in_use.is_none() || in_use == Some(pending.version);
-            if adopt {
-                db.set_current_transcript(pending.recording, pending.version).map_err(|e| e.to_string())?;
-            }
-            Ok((outcome, adopt))
+            let in_use = pending.db.recording(pending.recording).map_err(|e| e.to_string())?.current_transcript_id;
+            Ok((outcome, in_use == Some(pending.version)))
         });
         s.vod_epoch += 1;
-        let found = if matches!(applied, Ok((_, true))) { super::signals::refresh(s, pending.item) } else { 0 };
+        let found = if matches!(applied, Ok((_, true)))
+            && pending.document == s.document_epoch
+            && super::review_recording_id(s, pending.item) == Some(pending.recording)
+        {
+            super::signals::refresh(s, pending.item)
+        } else {
+            0
+        };
         match &applied {
             Ok((Outcome { lines: 0, .. }, _)) => s.toast("No speech was recognized in this recording"),
             Ok((Outcome { lines, skipped_ms: 0 }, _)) => s.toast(format!("Speech recognition complete: {lines} subtitle lines")),

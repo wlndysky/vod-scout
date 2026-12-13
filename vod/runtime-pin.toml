@@ -1,0 +1,16 @@
+# Original NVIDIA Windows x86-64 Vulkan release (embedded without repacking).
+# The ZIP preserves NVIDIA's Apache-2.0 LICENSE, NOTICE and third-party notices.
+# The unmodified Microsoft VC143 CRT and OpenMP files have separate terms.
+# Publisher: the applicable Visual Studio grant requires a valid license,
+# significant application functionality, and protective terms agreed by
+# distributors and external end users. The Enterprise/Professional terms
+# also require indemnification. The app displays Microsoft's runtime terms
+# before installing this component and preserves the terms with the notices.
+# https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+# https://visualstudio.microsoft.com/license-terms/vs2022-ga-proenterprise/
+# https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/
+version = "0.3.1"
+revision = "abb0523d8c9cd47737ebf0f6cbe389e5537ff0f8"
+package = "nemo-speech-0.3.1-windows-x86_64-vulkan"
+size = 22426828
+sha256 = "3427c6c73003fbb68faa6ff1c0a71adabf22a1814688da6bde05ed8a144a91ea"

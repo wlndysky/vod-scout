@@ -1,7 +1,8 @@
+@id	language.name	Türkçe
 # Turkish (tr) catalog. Columns, separated by a TAB:  context <TAB> source <TAB> translation
 #
 #   context  empty          a plain UI string; `source` is the English text in the code (`tl!("…")`,
-#                           a menu label, or a name the UI translates with `i18n::t`)
+#                           a menu label, or a name the UI translates with `I18N.t`)
 #   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns;
 #            translators may reorder them. A trailing "…" (dialog commands) is kept.
 #   lines starting with # and blank lines are ignored.
@@ -98,8 +99,6 @@
 	Delete Render Files In to Out	Girişten Çıkışa İşleme Dosyalarını Sil
 	Delete Tracks…	İzleri Sil…
 	Delete Transcript	Transkripti Sil
-	Demo Footage	Demo Görüntü
-	Demo Project	Demo Proje
 	Deselect All	Tüm Seçimi Kaldır
 	Detach Proxies	Proxy'leri Ayır
 	Display Mode	Görüntüleme Modu
@@ -449,10 +448,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Projenize medya ekleyin. Dosyaları veya klasörleri pencerenin herhangi bir yerine bırakın veya aşağıdan bir kaynak seçin.
 	Browse files…	Dosyalara göz at…
 	Movies, audio and stills from disk	Diskten filmler, sesler ve sabit görüntüler
-	Demo footage	Demo çekimleri
-	Six procedural 1080p clips with sound	Sesli altı yöntemsel 1080p klip
-	Demo project	Demo projesi
-	A cut sequence with transitions, effects and music	Geçişler, efektler ve müzik içeren kurgulanmış bir sekans
 	Bars and Tone	Renk Çubukları ve Ton
 	SMPTE HD bars with 1 kHz reference tone	1 kHz referans tonlu SMPTE HD renk çubukları
 	Community	Topluluk
@@ -568,6 +563,7 @@
 	Create a caption track or import a caption file.	Bir altyazı izi oluşturun veya bir altyazı dosyası içe aktarın.
 	Create new caption track	Yeni altyazı izi oluştur
 	Import captions file…	Altyazı dosyasını içe aktar…
+	Import Captions…	Altyazı dosyasını içe aktar…
 	New {format} track	Yeni {format} izi
 	Add caption at playhead	Oynatma kafasına altyazı ekle
 	Split caption at playhead	Altyazıyı oynatma kafasında böl
@@ -712,6 +708,7 @@
 	Camera Angle Metadata	Kamera Açısı Üstverisi
 	Move source clips to Processed Clips bin	Kaynak klipleri İşlenmiş Klipler klasörüne taşı
 	Synchronized {n} clip group(s)	{n} klip grubu senkronize edildi
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} klip grubu senkronize edildi. Sesi eşleşmeyen {skipped} klip yerinde bırakıldı.
 	Merged clip created	Birleştirilmiş klip oluşturuldu
 	Multi-camera source sequence with {n} camera(s)	{n} kameralı çoklu kamera kaynak sekansı
 	No multi-camera clip at the playhead	Oynatma kafasında çoklu kamera klibi yok
@@ -1220,7 +1217,6 @@
 	Delete Arrangement	Düzeni Sil
 	Drop media here to create sequence.	Sekans oluşturmak için medyayı buraya bırakın.
 	Double-click a sequence in the Project panel to open it here.	Burada açmak için Proje panelindeki bir sekansa çift tıklayın.
-	Open Demo Project	Demo Projesini Aç
 	Insert and overwrite sequences as nests or individual clips	Sekansları yuvalanmış veya bağımsız klipler olarak ekle ve üzerine yaz
 	Snap in Timeline (S)	Zaman Çizgisinde Manyetik Hizalama (S)
 	Caption track options	Altyazı izi seçenekleri
@@ -3643,6 +3639,10 @@
 	Toggle Color Grading Section	Renk Derecelendirme Bölümünü Aç/Kapat
 	Color Grading Section	Renk Derecelendirme Bölümü
 	Read Video Scopes	Video Ölçümlerini Oku
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 geçiş, hedef 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 geçiş, hedef 35 Mbps, AAC 320 kbps
 	CQP (constant quantizer)	CQP (sabit niceleyici)
 	Quantizer (QP)	Niceleyici (QP)
 	Multipass	Çok geçişli

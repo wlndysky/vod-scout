@@ -17,10 +17,7 @@ const OLD_FILE: &str = "work.db";
 
 /// Whether `dir` can be created and written.
 fn writable(dir: &Path) -> bool {
-    let probe = dir.join(".vod-scout-write-test");
-    let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"ok").is_ok();
-    let _ = std::fs::remove_file(probe);
-    ok
+    std::fs::create_dir_all(dir).is_ok() && crate::environment::probe_writable(dir).is_ok()
 }
 
 /// The folder for the database: `data` next to the application, else the local (not roaming)

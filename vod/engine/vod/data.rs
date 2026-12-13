@@ -1,9 +1,9 @@
 //! Subtitles and chat logs in the work database. A recording is matched by its file identity, so
 //! the work follows a moved or renamed file and is shared by every project that uses it.
 //!
-//! [`super::read`] joins this with the candidates on the project: the subtitle version in use and
-//! the chat log come from here. Data earlier versions kept in the project (the v1 JSON) moves in
-//! the first time a recording is read, and leaves the project at its next save.
+//! [`super::read`] joins this with the candidates on the project. A full review read can move
+//! earlier inline subtitle and chat data into the database; candidate-only operations do not
+//! open it or remove the inline data.
 
 use super::{Chat, Cue, Review};
 use crate::Session;
@@ -23,47 +23,126 @@ pub(crate) fn fnv(bytes: &[u8], mut hash: u64) -> u64 {
 }
 const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
 
-/// A file's identity: its size and a fingerprint of its first and last megabyte. A file that
-/// cannot be read is known by its path.
-fn identity(path: &str) -> String {
-    let read = || -> std::io::Result<String> {
-        let mut f = std::fs::File::open(path)?;
-        let size = f.metadata()?.len();
-        let mut buf = vec![0; usize::try_from(SAMPLE.min(size)).unwrap_or(0)];
-        f.read_exact(&mut buf)?;
-        let mut hash = fnv(&buf, FNV_START);
-        if size > SAMPLE {
-            let tail = SAMPLE.min(size - SAMPLE);
-            f.seek(SeekFrom::End(-i64::try_from(tail).unwrap_or(0)))?;
-            buf.resize(usize::try_from(tail).unwrap_or(0), 0);
-            f.read_exact(&mut buf)?;
-            hash = fnv(&buf, hash);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+struct FileStamp {
+    len: u64,
+    modified: std::time::SystemTime,
+    #[cfg(windows)]
+    created: u64,
+    #[cfg(unix)]
+    inode: (u64, u64, i64, i64),
+}
+
+impl FileStamp {
+    fn new(meta: &std::fs::Metadata) -> Option<Self> {
+        if !meta.is_file() {
+            return None;
         }
-        Ok(format!("file:{size}:{hash:016x}"))
-    };
-    read().unwrap_or_else(|_| format!("path:{path}"))
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        #[cfg(windows)]
+        use std::os::windows::fs::MetadataExt;
+        Some(Self {
+            len: meta.len(),
+            modified: meta.modified().ok()?,
+            #[cfg(windows)]
+            created: meta.creation_time(),
+            #[cfg(unix)]
+            inode: (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+
+    fn at(path: &str) -> Option<Self> {
+        Self::new(&std::fs::metadata(path).ok()?)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct SourceFile {
+    path: String,
+    stamp: FileStamp,
+    pub(super) identity: String,
+}
+
+impl SourceFile {
+    pub(super) fn unchanged(&self) -> bool {
+        FileStamp::at(&self.path) == Some(self.stamp)
+    }
+
+    pub(super) fn generation(&self) -> impl serde::Serialize + '_ {
+        &self.stamp
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct RecordingCache(std::sync::Mutex<std::collections::HashMap<String, (FileStamp, i64)>>);
+
+fn media_path(s: &Session, item: ItemId) -> Option<String> {
+    let media = s.project.item(item)?.as_media()?;
+    let MediaRef::File { path } = &media.media else { return None };
+    s.media.follow(path).ok()
+}
+
+/// A file's work-library identity. Verify the opened file and the path still describe the same
+/// generation after sampling, before assigning subtitles to that generation.
+fn identify(path: String) -> Option<SourceFile> {
+    let mut f = std::fs::File::open(&path).ok()?;
+    let stamp = FileStamp::new(&f.metadata().ok()?)?;
+    let size = stamp.len;
+    let mut buf = vec![0; SAMPLE.min(size) as usize];
+    f.read_exact(&mut buf).ok()?;
+    let mut hash = fnv(&buf, FNV_START);
+    if size > SAMPLE {
+        let tail = SAMPLE.min(size - SAMPLE);
+        f.seek(SeekFrom::End(-(tail as i64))).ok()?;
+        f.read_exact(&mut buf[..tail as usize]).ok()?;
+        hash = fnv(&buf[..tail as usize], hash);
+    }
+    let file = SourceFile { path, stamp, identity: format!("file:{size}:{hash:016x}") };
+    file.unchanged().then_some(file)
+}
+
+pub(super) fn source_file(s: &Session, item: ItemId) -> Option<SourceFile> {
+    identify(media_path(s, item)?)
 }
 
 /// The database and the recording row of `item` (a root media item from a file).
 pub(crate) fn recording(s: &Session, item: ItemId) -> Option<(std::sync::Arc<Store>, i64)> {
     let db = s.vod_db().ok()?;
-    let entry = s.project.item(item)?;
-    let media = entry.as_media()?;
-    let MediaRef::File { path } = &media.media else { return None };
-    let cached = s.vod_recordings.lock().unwrap_or_else(|e| e.into_inner()).get(path).copied();
-    if let Some(id) = cached {
+    let path = media_path(s, item)?;
+    let stamp = FileStamp::at(&path);
+    if let Some((cached, id)) = s.vod_recordings.0.lock().unwrap_or_else(|e| e.into_inner()).get(&path).copied()
+        && Some(cached) == stamp
+    {
         return Some((db, id));
     }
-    let duration_ms = media.duration().to_units_floor(1000);
-    let id = match db.remember_recording(&identity(path), &entry.name, duration_ms, path) {
-        Ok(r) => r.id,
-        Err(e) => {
-            log::warn!("recording not registered in the work database: {e}");
-            return None;
+    let id = match stamp {
+        Some(_) => register(s, item, &db, &identify(path)?)?.id,
+        None => {
+            let entry = s.project.item(item)?;
+            db.remember_recording(&format!("path:{path}"), &entry.name, entry.duration().to_units_floor(1000), &path).ok()?.id
         }
     };
-    s.vod_recordings.lock().unwrap_or_else(|e| e.into_inner()).insert(path.clone(), id);
     Some((db, id))
+}
+
+/// A recognition run may publish later, so resolve the original bytes instead of trusting the
+/// media pool's path cache. A file replaced at the same path gets a new recording identity.
+pub(super) fn verified_recording_source(s: &Session, item: ItemId) -> Option<(std::sync::Arc<Store>, vod_store::Recording, SourceFile)> {
+    let file = source_file(s, item)?;
+    let db = s.vod_db().ok()?;
+    let record = register(s, item, &db, &file)?;
+    Some((db, record, file))
+}
+
+fn register(s: &Session, item: ItemId, db: &Store, file: &SourceFile) -> Option<vod_store::Recording> {
+    let entry = s.project.item(item)?;
+    let record = db.remember_recording(&file.identity, &entry.name, entry.duration().to_units_floor(1000), &file.path).ok()?;
+    let previous = s.vod_recordings.0.lock().unwrap_or_else(|e| e.into_inner()).insert(file.path.clone(), (file.stamp, record.id));
+    if previous.is_some_and(|(stamp, _)| stamp != file.stamp) {
+        s.media.remove(item);
+    }
+    Some(record)
 }
 
 fn cue(c: &Cue) -> vod_store::Cue {
@@ -109,36 +188,64 @@ pub(crate) fn event(c: &Chat) -> ChatEvent {
     }
 }
 
+pub(super) fn current_version(s: &Session, item: ItemId) -> Option<i64> {
+    let (db, recording) = recording(s, item)?;
+    db.recording(recording).ok()?.current_transcript_id
+}
+
+pub(super) fn version_cues(s: &Session, item: ItemId, version: i64) -> crate::Result<Vec<Cue>> {
+    let missing = || crate::commands::bad("vod", "The candidate's subtitle version is unavailable");
+    let (db, recording) = recording(s, item).ok_or_else(missing)?;
+    let versions = db.transcripts(recording).map_err(|e| crate::commands::bad("vod", e.to_string()))?;
+    if !versions.iter().any(|entry| entry.id == version && entry.complete) {
+        return Err(missing());
+    }
+    db.cues(version).map(number_cues).map_err(|e| crate::commands::bad("vod", e.to_string()))
+}
+
+fn number_cues(cues: Vec<vod_store::Cue>) -> Vec<Cue> {
+    cues.into_iter().enumerate().map(|(i, c)| Cue { id: i as u64 + 1, start_ms: c.start_ms, end_ms: c.end_ms, text: c.text, speaker: c.speaker }).collect()
+}
+
+fn migrate_inline_cues(db: &Store, rec: i64, cues: &[Cue]) -> vod_store::Result<()> {
+    if !cues.is_empty() {
+        let cues: Vec<_> = cues.iter().map(cue).collect();
+        db.add_transcript(rec, TranscriptSource::Imported, "Earlier subtitles", "", &cues, true)?;
+    }
+    Ok(())
+}
+
+/// Preserve old project subtitles before adding a database version or starting recognition.
+pub(super) fn preserve_inline_cues(s: &Session, item: ItemId, db: &Store, rec: i64) -> Result<(), String> {
+    if db.recording(rec).map_err(|e| e.to_string())?.current_transcript_id.is_none() {
+        let earlier = super::model::load_inline_cues(&s.project, item).map_err(|e| e.to_string())?;
+        migrate_inline_cues(db, rec, &earlier).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// What the review shows of the database: the subtitle version in use and the chat log (moving
 /// v1 data in first). Which parts came from the database is returned, so a save leaves them out
 /// of the project.
 pub(crate) fn load(s: &Session, item: ItemId, review: &mut Review) -> Held {
     let Some((db, rec)) = recording(s, item) else { return Held::default() };
     let mut held = Held::default();
-    let current = db.recording(rec).ok().and_then(|r| r.current_transcript_id);
-    let current = match current {
-        Some(id) => Some(id),
-        None if !review.cues.is_empty() => {
-            let cues: Vec<_> = review.cues.iter().map(cue).collect();
-            db.add_transcript(rec, TranscriptSource::Imported, "Earlier subtitles", "", &cues, true).ok()
-        }
-        None => None,
+    let current = match db.recording(rec).map(|r| r.current_transcript_id) {
+        Ok(Some(id)) => Some(id),
+        Ok(None) if !review.cues.is_empty() => migrate_inline_cues(&db, rec, &review.cues).ok().and_then(|()| db.recording(rec).ok()?.current_transcript_id),
+        _ => None,
     };
     if let Some(cues) = current.and_then(|id| db.cues(id).ok()) {
-        review.cues = cues
-            .into_iter()
-            .enumerate()
-            .map(|(i, c)| Cue { id: i as u64 + 1, start_ms: c.start_ms, end_ms: c.end_ms, text: c.text, speaker: c.speaker })
-            .collect();
+        review.cues = number_cues(cues);
         held.cues = true;
     }
-    let source = match db.danmaku_source(rec).ok().flatten() {
-        Some(source) => Some(source),
-        None if !review.chat.is_empty() => {
+    let source = match db.danmaku_source(rec) {
+        Ok(Some(source)) => Some(source),
+        Ok(None) if !review.chat.is_empty() => {
             let events: Vec<_> = review.chat.iter().map(event).collect();
             db.replace_danmaku(rec, "earlier-project", "", &events).ok()
         }
-        None => None,
+        _ => None,
     };
     if let Some(source) = source
         && let Ok(events) = db.danmaku(rec, 0, i64::MAX, false)
@@ -172,9 +279,9 @@ pub(crate) fn holds(s: &Session, item: ItemId) -> Held {
     Held { cues: db.recording(rec).ok().and_then(|r| r.current_transcript_id).is_some(), chat: db.danmaku_source(rec).ok().flatten().is_some() }
 }
 
-/// Save `cues` as a new subtitle version: (its id, whether it is in use). It is put in use only
-/// when the recording had no subtitles; otherwise the user switches to it. `None`
-/// when there is no database (the caller keeps them on the project instead).
+/// Save `cues` as a new subtitle version: (its id, whether it is in use). Preserve any earlier
+/// inline subtitles before importing the first database version. `None` when there is no work
+/// database entry (the caller keeps the subtitles on the project instead).
 pub(crate) fn add_version(
     s: &mut Session,
     item: ItemId,
@@ -184,10 +291,15 @@ pub(crate) fn add_version(
     cues: &[Cue],
 ) -> Option<Result<(i64, bool), String>> {
     let (db, rec) = recording(s, item)?;
-    let cues: Vec<_> = cues.iter().map(cue).collect();
-    let result = db.add_transcript(rec, source, label, model, &cues, true).and_then(|id| Ok((id, db.recording(rec)?.current_transcript_id == Some(id))));
+    let result = (|| {
+        preserve_inline_cues(s, item, &db, rec)?;
+        let cues: Vec<_> = cues.iter().map(cue).collect();
+        let id = db.add_transcript(rec, source, label, model, &cues, true).map_err(|e| e.to_string())?;
+        let in_use = db.recording(rec).map_err(|e| e.to_string())?.current_transcript_id == Some(id);
+        Ok((id, in_use))
+    })();
     s.vod_epoch += 1;
-    Some(result.map_err(|e| e.to_string()))
+    Some(result)
 }
 
 /// Replace the recording's chat log. `None` without a database.
@@ -211,6 +323,7 @@ pub(super) fn versions(s: &mut Session, p: &serde_json::Value) -> crate::Result<
             serde_json::json!({
                 "id": t.id,
                 "source": t.source.as_str(),
+                "hasCues": t.has_cues,
                 "label": t.label,
                 "model": t.model,
                 "createdAt": t.created_at,
@@ -233,7 +346,7 @@ pub(super) fn use_version(s: &mut Session, p: &serde_json::Value) -> crate::Resu
     Ok(serde_json::json!({"item": item.0, "current": id}))
 }
 
-/// `vod.transcript.delete {item?, id}`: remove a subtitle version; the newest other one takes over.
+/// `vod.transcript.delete {item?, id}`: remove a subtitle version; only a complete version can take over.
 pub(super) fn delete_version(s: &mut Session, p: &serde_json::Value) -> crate::Result<serde_json::Value> {
     let item = super::target(s, p)?;
     let id = p["id"].as_i64().ok_or_else(|| crate::commands::bad("vod.transcript.delete", "need version `id`"))?;
@@ -247,6 +360,35 @@ pub(super) fn delete_version(s: &mut Session, p: &serde_json::Value) -> crate::R
 }
 
 /// `vod.danmaku.offset {item?, ms}`: calibrate the chat log: media time = log time + `ms`.
+/// `vod.mode`: whether the recording is reviewed as a group stream, and for how many people.
+pub(super) fn mode(s: &mut Session, p: &serde_json::Value) -> crate::Result<serde_json::Value> {
+    const CMD: &str = "vod.mode";
+    let item = super::target(s, p)?;
+    let (db, rec) = recording(s, item).ok_or_else(|| crate::commands::bad(CMD, "this recording has no work database entry"))?;
+    let speakers = db.group_speakers(rec).map_err(|e| crate::commands::bad(CMD, e.to_string()))?;
+    Ok(mode_reply(item, speakers))
+}
+
+/// `vod.mode.set {mode: "single"|"group", speakers: 2..8}`: kept with the recording, not the app.
+pub(super) fn set_mode(s: &mut Session, p: &serde_json::Value) -> crate::Result<serde_json::Value> {
+    const CMD: &str = "vod.mode.set";
+    let item = super::target(s, p)?;
+    let speakers = match p["mode"].as_str() {
+        Some("single") => 0,
+        // an empty count is the default of two people; the store holds it to 2–8
+        Some("group") => p["speakers"].as_i64().unwrap_or(2),
+        _ => return Err(crate::commands::bad(CMD, "need `mode`: \"single\" or \"group\"")),
+    };
+    let (db, rec) = recording(s, item).ok_or_else(|| crate::commands::bad(CMD, "this recording has no work database entry"))?;
+    let speakers = db.set_group_speakers(rec, speakers).map_err(|e| crate::commands::bad(CMD, e.to_string()))?;
+    s.vod_epoch += 1;
+    Ok(mode_reply(item, speakers))
+}
+
+fn mode_reply(item: ItemId, speakers: i64) -> serde_json::Value {
+    serde_json::json!({"item": item.0, "mode": if speakers > 0 { "group" } else { "single" }, "speakers": speakers})
+}
+
 pub(super) fn offset(s: &mut Session, p: &serde_json::Value) -> crate::Result<serde_json::Value> {
     let item = super::target(s, p)?;
     let ms = p["ms"].as_i64().filter(|ms| ms.abs() <= 24 * 3600 * 1000).ok_or_else(|| crate::commands::bad("vod.danmaku.offset", "need `ms` within a day"))?;

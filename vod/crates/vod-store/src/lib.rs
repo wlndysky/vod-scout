@@ -9,6 +9,10 @@
 
 mod align;
 mod danmaku;
+mod group;
+mod group_analysis;
+mod group_proofread;
+mod group_run;
 mod recordings;
 mod secret;
 mod services;
@@ -22,6 +26,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 pub use align::Aligned;
 pub use danmaku::{BUCKET_MS, Bucket, ChatEvent, ChatKind, DanmakuSource};
+pub use group::{GroupCue, GroupCueInput, GroupVersion};
+pub use group_analysis::{GroupAnalysisClaim, GroupWindowState};
+pub use group_proofread::{GroupFix, GroupSuggestion};
+pub use group_run::{GroupAttribution, GroupRun, GroupRunClaim, GroupRunKey, GroupTurn};
 pub use recordings::{Cue, Recording, Transcript, TranscriptSource};
 pub use services::{SecretChange, Service, ServiceDraft};
 pub use signals::SignalRow;

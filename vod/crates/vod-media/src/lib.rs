@@ -62,7 +62,7 @@ impl FlvSource {
         })?;
         let duration = Tick::from_rational(index.duration_ms().max(0), 1, 1000);
         let video = video::VideoTable::new(&index, duration);
-        let audio = audio::AudioTrack::new(&index, &reader);
+        let audio = audio::AudioTrack::new(&index, &reader).map_err(|e| MediaError::Io(format!("{name}: {e}")))?;
         if video.is_none() && audio.is_none() {
             return Err(MediaError::Unsupported("the FLV file has no H.264, HEVC or AAC stream FilmCraft can play".into()));
         }

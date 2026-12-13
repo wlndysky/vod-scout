@@ -1,0 +1,4 @@
+# Bash entry points and Git patches must survive Windows checkouts.
+/vod/filmcraft.sh text eol=lf
+/vod/*.patch text eol=lf
+/vod/FILMCRAFT_BASE text eol=lf

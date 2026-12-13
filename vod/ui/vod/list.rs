@@ -1,9 +1,9 @@
 //! The candidate list: the Text panel's list well with Markers panel rows.
 
+use super::style::Palette;
+use super::style::{self as icons, Icon};
 use super::{State, View, analysis, audition, origin_label, review_and_advance, select, status_color, status_icon, status_label, tc, visible};
 use crate::FilmcraftApp;
-use crate::icons::{self, Icon};
-use crate::theme::Tokens;
 use egui::{Align2, Rect, Sense, pos2, vec2};
 use filmcraft_engine::vod::{Origin, Status};
 use filmcraft_time::Tick;
@@ -12,35 +12,39 @@ use serde_json::json;
 const ROW_H: f32 = 42.0;
 
 pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state: &mut State, view: &View) {
-    let t = app.tokens;
+    let t = Palette::of(ui);
     ui.painter().rect_filled(rect, 3.0, t.app_bg);
-    if view.review.candidates.is_empty() && !analysis::busy(app, state) {
-        empty(app, ui, rect, state, view);
-        return;
-    }
-    let shown: Vec<_> = visible(state, view).into_iter().cloned().collect();
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(4.0)).id_salt("vod-list"));
     let ui = &mut child;
+    ui.set_clip_rect(ui.clip_rect().intersect(rect));
     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+    let top = ui.next_widget_position().y;
+    analysis::progress_rows(app, ui, state, view);
+    if view.review.candidates.is_empty() {
+        if ui.next_widget_position().y == top && !analysis::busy(app, state, view.group) && !analysis::group_job_visible(state, view) {
+            empty(app, ui, rect, view);
+        }
+        return;
+    }
+    let shown = visible(state, view);
     // the scroll bar floats over the rows, so they line up with the overview above
     ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
     egui::ScrollArea::vertical().id_salt("vod-list-scroll").auto_shrink([false, false]).show(ui, |ui| {
         ui.set_width(rect.width() - 8.0);
-        analysis::progress_rows(app, ui, state, view);
         if shown.is_empty() && !view.review.candidates.is_empty() {
             ui.label(egui::RichText::new(tl!("No matching candidates")).color(t.text_faint));
         }
         let reveal = std::mem::take(&mut state.reveal);
         let reveal_top = std::mem::take(&mut state.reveal_top);
-        for c in &shown {
+        for (index, &c) in shown.iter().enumerate() {
             let s = c.status;
             let selected = state.selected == Some(c.id);
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-            // scrolled to before the visibility check (a newly selected row is often off screen), and
-            // to the top of the list, where the eye goes. Next / Keep / Skip always bring it there; a
-            // row clicked in full view stays under the pointer.
+            let (_, r) = ui.allocate_space(vec2(ui.available_width(), ROW_H));
+            let resp = ui.interact(r, ui.scope_id().with((view.item.0, c.id)), Sense::click());
+            // Next / Keep / Skip bring the selected row to the top. An explicit selection only
+            // scrolls far enough to keep the row visible as properties open.
             if selected && (reveal_top || (reveal && !ui.clip_rect().contains_rect(r))) {
-                ui.scroll_to_rect(r, Some(egui::Align::TOP));
+                ui.scroll_to_rect(r, reveal_top.then_some(egui::Align::TOP));
                 // the scroll happens on the next frame: draw it now, not at the next mouse move
                 ui.ctx().request_repaint();
             }
@@ -56,25 +60,29 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
             ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(4.0, 6.0), vec2(4.0, 30.0)), 2.0, status_color(app, s));
             let icon_r = Rect::from_center_size(pos2(r.max.x - 14.0, r.min.y + 13.0), vec2(12.0, 12.0));
             // The colour bar carries the status colour; the icon carries its shape at text contrast.
-            icons::paint(ui.painter(), icon_r, status_icon(s), if s == Status::Keep { t.text } else { t.text_dim });
+            icons::paint(ui, icon_r, status_icon(s), if s == Status::Keep { t.text } else { t.text_dim });
             let title_color = if s == Status::Skip { t.text_dim } else { t.text };
-            super::super::effect_controls::row_label(ui, pos2(r.min.x + 16.0, r.min.y + 13.0), &c.title, r.width() - 46.0, Tokens::ui(12.0), title_color);
+            super::style::row_label(ui, pos2(r.min.x + 16.0, r.min.y + 13.0), &c.title, r.width() - 46.0, Palette::ui(13.5), title_color);
             let line = format!("{}  ({})", tc(Tick(c.start), view.rate), tc(Tick(c.end - c.start), view.rate));
-            let g = ui.painter().layout_no_wrap(line.clone(), Tokens::mono(11.0), t.hot_text);
+            let g = ui.painter().layout_no_wrap(line.clone(), Palette::mono(12.5), t.hot_text);
             let lw = g.size().x;
-            ui.painter().galley(pos2(r.min.x + 16.0, r.min.y + 29.0 - g.size().y / 2.0), g, t.hot_text);
-            let mut origin = format!("· {}", origin_label(c.source));
-            if c.source == Origin::Ai && c.score > 0 {
-                origin.push_str(&format!(" {}", c.score));
+            // Guard against the timecode being wider than the row (very narrow panel).
+            if r.width() > lw + 30.0 {
+                ui.painter().galley(pos2(r.min.x + 16.0, r.min.y + 29.0 - g.size().y / 2.0), g, t.hot_text);
+                let mut origin = format!("· {}", origin_label(c.source));
+                if selected && c.source == Origin::Ai && c.score > 0 {
+                    origin.push_str(&format!(" {}", c.score));
+                }
+                if c.group_dialogue_only {
+                    origin.push_str(" · ");
+                    origin.push_str(tl!("Speakers Not Assigned"));
+                }
+                let origin_x = r.min.x + 22.0 + lw;
+                let origin_w = (r.max.x - 8.0 - origin_x).max(0.0);
+                if origin_w > 0.0 {
+                    super::style::row_label(ui, pos2(origin_x, r.min.y + 29.0), &origin, origin_w, Palette::ui(12.5), t.text_dim);
+                }
             }
-            super::super::effect_controls::row_label(
-                ui,
-                pos2(r.min.x + 22.0 + lw, r.min.y + 29.0),
-                &origin,
-                r.width() - lw - 30.0,
-                Tokens::ui(11.0),
-                t.text_dim,
-            );
             let name = format!("{}: {}, {}", status_label(s), c.title, line);
             app.auto.add_response(&format!("vod.row.{}", c.id), &resp, &name);
             let resp = resp.on_hover_text(if c.reason.is_empty() { c.title.clone() } else { format!("{}\n{}", c.title, crate::i18n::vod_text(&c.reason)) });
@@ -99,22 +107,44 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
                         ui.close();
                     }
                 }
-                // one story the analysis cut in two: the next candidate in time joins this one
-                let next = view.review.candidates.iter().filter(|o| o.id != c.id && o.start >= c.start).min_by_key(|o| o.start);
-                let merge = ui.add_enabled(next.is_some(), egui::Button::new(tl!("Merge with Next")));
-                app.auto.add_response(&format!("vod.row.{}.merge", c.id), &merge, tl!("Merge with Next"));
+                let next = shown.get(index + 1).copied();
+                let why = next.and_then(|next| filmcraft_engine::vod::merge_blocker(&app.session.project, c, next));
+                let label = tl!("Merge with Next");
+                let merge = ui.add_enabled(next.is_some() && why.is_none(), egui::Button::new(label));
+                let name = next.map_or_else(
+                    || label.to_owned(),
+                    |next| {
+                        let start = view.rate.snap_nearest(Tick(c.start.min(next.start)));
+                        let end = view.rate.snap_nearest(Tick(c.end.max(next.end))).min(view.duration);
+                        let from = tc(start, view.rate);
+                        let to = tc(filmcraft_engine::vod::candidate_out(view.rate, start, end), view.rate);
+                        tlf!("Merge with {title} · {from} → {to}", title = next.title.as_str(), from = from, to = to)
+                    },
+                );
+                let merge = if let Some(why) = why {
+                    merge.on_disabled_hover_text(format!("{name}\n{}", crate::i18n::vod_text(why)))
+                } else if next.is_none() {
+                    merge.on_disabled_hover_text(tl!("No next visible candidate"))
+                } else {
+                    merge.on_hover_text(&name)
+                };
+                if next.is_some() && merge.ctx.has_accesskit_node(merge.id) {
+                    merge.ctx.accesskit_node_builder(merge.id, |node| node.set_label(name.as_str()));
+                }
+                app.auto.add_response(&format!("vod.row.{}.merge", c.id), &merge, &name);
                 if merge.clicked()
-                    && let Some(n) = next
+                    && let Some(next) = next
                 {
-                    let (start, end, gone) = (c.start.min(n.start), c.end.max(n.end), n.id);
-                    if super::run(app, "vod.candidate.set", json!({"item": view.item.0, "id": c.id, "start": start, "end": end})).is_some() {
-                        super::run(app, "vod.candidate.delete", json!({"item": view.item.0, "ids": [gone]}));
-                        select(app, state, view, c.id);
+                    app.stop_source();
+                    if let Some(result) = super::run(app, "vod.candidate.merge", json!({"item": view.item.0, "id": c.id, "next": next.id})) {
+                        super::show_selection(app, state, c.id, &result);
                     }
                     ui.close();
                 }
                 ui.separator();
-                if ui.button(tl!("Refine in Timeline")).clicked() {
+                let refine = ui.button(tl!("Refine in Timeline"));
+                app.auto.add_response(&format!("vod.row.{}.refine", c.id), &refine, tl!("Refine in Timeline"));
+                if refine.clicked() {
                     super::run(app, "vod.openEdit", json!({"item": view.item.0, "id": c.id}));
                     app.show_panel(crate::dock::PanelKind::Timeline);
                     ui.close();
@@ -128,26 +158,26 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
     });
 }
 
-/// No candidates yet: the Text panel's call-to-action, pointing at the main feature.
-fn empty(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state: &mut State, view: &View) {
-    let t = app.tokens;
+/// No candidates yet: a simple hint; the footer's "Analyze" button is the primary action.
+fn empty(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, view: &View) {
+    let t = Palette::of(ui);
     let c = rect.center();
-    icons::paint(ui.painter(), Rect::from_center_size(c - vec2(0.0, 74.0), vec2(36.0, 36.0)), Icon::Sparkle, t.text_dim);
-    ui.painter().text(c - vec2(0.0, 36.0), Align2::CENTER_CENTER, tl!("No candidates yet"), Tokens::semibold(16.0), t.text);
-    let hint = tl!("Transcribe the recording, find superchat thanks and let AI pick highlights.");
-    let mut job = egui::text::LayoutJob::single_section(hint.to_owned(), egui::TextFormat::simple(Tokens::ui(12.0), t.text_dim));
-    job.wrap.max_width = (rect.width() - 32.0).max(80.0);
-    job.halign = egui::Align::Center;
-    let g = ui.fonts_mut(|f| f.layout_job(job));
-    let gh = g.size().y;
-    ui.painter().galley(pos2(c.x, c.y - 18.0), g, t.text_dim);
-    let y = c.y - 4.0 + gh;
-    if super::pill(app, ui, Rect::from_center_size(pos2(c.x, y + 14.0), vec2(200.0, 26.0)), "vod.empty.analyze", tl!("Analyze This Recording"), true, None) {
-        analysis::start(app, state, view);
-    }
-    if super::pill(app, ui, Rect::from_center_size(pos2(c.x, y + 48.0), vec2(200.0, 26.0)), "vod.empty.add", tl!("Add Manually"), false, None)
-        && super::add_from_marks(app, state, view)
-    {
-        app.ui.status = tl!("Candidate added; adjust its In and Out in the Source monitor.").into();
+    icons::paint(ui, Rect::from_center_size(c - vec2(0.0, 20.0), vec2(28.0, 28.0)), Icon::Sparkle, t.text_dim);
+    let ready = !view.review.cues.is_empty();
+    let title = if ready { tl!("Subtitles ready") } else { tl!("No candidates yet") };
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.text(c + vec2(0.0, 12.0), Align2::CENTER_CENTER, title, Palette::semibold(13.0), t.text);
+    let text = if view.group && ready && view.group_status.assigned == 0 {
+        tl!("You can analyze the dialogue without speaker labels.")
+    } else if ready {
+        tl!("Analyze or mark a clip to get started")
+    } else if view.group {
+        tl!("Import subtitles or transcribe this group stream locally")
+    } else {
+        return;
+    };
+    let line = painter.text(c + vec2(0.0, 30.0), Align2::CENTER_CENTER, text, Palette::ui(11.0), t.text_dim);
+    if view.group {
+        app.auto.add("vod.group.readiness", line.intersect(rect), text);
     }
 }

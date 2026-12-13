@@ -1,6 +1,48 @@
 # VOD Scout's own Chinese (zh-CN) rows, appended to FilmCraft's catalog at build time.
 # Same columns: context <TAB> source <TAB> translation.
 	VOD Scout	录播选段
+	Advanced options	高级选项
+	Filters	筛选
+	Filters · {n}	筛选 · {n}
+	Clear filters	清除筛选
+	Enter 2–8 people	支持 2–8 人
+	Cannot start the folder check.	无法开始检查文件夹。
+	The folder check stopped unexpectedly. Check Folders to try again.	文件夹检查意外中止，请点击“检查文件夹”重试。
+	Not configured	未配置
+	AI Services (Optional)	AI 服务（可选）
+	Can generate subtitles from audio	可从音频生成字幕
+	Cannot check local transcription	无法检查本地转写
+	Choose a model folder first	请先选择模型文件夹
+	Subtitle model not installed	未安装字幕模型
+	Local Transcription	本地转写
+	Changing the shared speech model folder takes effect immediately for all recordings. Existing models are not moved.	语音模型文件夹由所有录播共享。变更立即生效，不会移动已有模型。
+	Installation starts immediately. Closing Preferences does not undo it.	安装会立即开始，关闭首选项不会撤销安装。
+	{ready} available, {pending} need attention	{ready} 项可用，{pending} 项需处理
+	All 3 folders are readable and writable	3 个文件夹可读写
+	Check Folders	检查文件夹
+	Readable and writable	可读写
+	Folder missing	文件夹不存在
+	A file blocks this location	该位置被文件占用
+	Cannot write	无法写入
+	Cannot read	无法读取
+	Change Location…	更改位置…
+	Creating a folder takes effect immediately. Closing Preferences does not undo it.	创建文件夹会立即执行，关闭首选项不会撤销创建。
+	Skip Installation	暂不安装
+	Cannot check speaker recognition	无法检查说话人识别
+	Can start from recordings without subtitles	可从无字幕录播开始
+	Can label speakers in existing dialogue	可为已有对白分人
+	Checking or installing speaker components…	正在检测或安装说话人识别组件…
+	Speaker model and runtime need installation	需要安装说话人模型和运行时
+	Speaker model needs installation	需要安装说话人模型
+	Speaker runtime needs installation	需要安装说话人识别运行时
+	GPU not yet checked	尚未检测显卡
+	Model and runtime verification required to check the GPU	校验模型与运行时后才能检测显卡
+	View Reason	查看原因
+	Installation Options	安装选项
+	Speaker Recognition	说话人识别
+	Recheck Devices	重新检测设备
+	This also verifies the speaker model and runtime.	同时校验说话人模型与运行时。
+	You can import subtitles with speaker labels without installing these components.	已标注说话人的字幕可直接导入，无需安装这些组件。
 	Subtitle files	字幕文件
 	Danmaku XML	弹幕 XML
 	Candidates	候选
@@ -16,6 +58,9 @@
 	About VOD Scout	关于 VOD Scout
 	Based on FilmCraft.	基于 FilmCraft。
 	VOD transcript analysis	录播字幕分析
+	VOD group dialogue analysis	团播对白分析
+	AI service filtered the response	服务过滤了本段回复，请检查内容或服务设置
+	AI service returned an incomplete response	服务未返回完整结果，请稍后重试
 	Cancel {label}	取消{label}
 	Punchline	台词笑点
 	Turning point	叙述转折
@@ -59,9 +104,9 @@
 	AI provider request failed	AI 服务请求失败
 	AI provider response is too large	AI 服务响应过大
 	Cannot read AI provider response	无法读取 AI 服务响应
-	AI provider returned invalid JSON	AI 服务返回的 JSON 无效
+	AI provider returned invalid JSON	无法读取 AI 服务的回复，请重试或检查接口格式
 	AI provider returned no answer	AI 服务未返回回答
-	AI provider returned invalid candidate JSON	AI 服务返回的候选片段 JSON 无效
+	AI provider returned invalid candidate JSON	无法读取 AI 返回的候选片段，请重试
 	AI provider returned invalid proposals	AI 服务返回的候选建议无效
 	Project changed; discarded analysis	项目已更改，已丢弃分析结果
 	Transcript changed; discarded analysis	转录文稿已更改，已丢弃分析结果
@@ -113,7 +158,7 @@ speech-language	English	英语
 	Invalid AWS signing credentials	AWS 签名凭据无效
 	AWS credentials exceed secure storage limit	AWS 凭据超出安全存储容量限制
 	Credentials do not match the selected authentication method	凭据与所选身份验证方式不匹配
-	AI provider reached the output token limit before completing an answer	AI 服务在完成回答前已达到输出令牌上限
+	AI provider reached the output token limit before completing an answer	回复超过服务的输出上限，请提高输出额度或换用其他模型
 	AI provider returned reasoning without a final answer	AI 服务仅返回了推理过程，未返回最终回答
 	Default Folders	默认文件夹
 	Default Folders…	默认文件夹…
@@ -138,6 +183,10 @@ speech-language	English	英语
 	A file blocks this folder.	同名文件阻止创建或使用此文件夹。
 	Folder is missing.	文件夹不存在。
 	Folder is inaccessible.	无法访问此文件夹。
+	Folder is inaccessible: {error}	无法访问此文件夹：{error}
+	Folder cannot be read: {error}	无法读取此文件夹：{error}
+	Folder is not writable: {error}	无法写入此文件夹：{error}
+	Folder is writable, but its temporary check file could not be removed: {error}	此文件夹可写入，但无法删除临时检测文件：{error}
 	Executable directory unavailable; cannot resolve default folder.	无法确定程序目录，无法解析默认文件夹。
 	Fix the folder beside VOD or select a custom path in Default Folders settings.	修复 VOD 旁的文件夹，或在“默认文件夹”设置中选择自定义路径。
 	built-in	内置
@@ -153,8 +202,6 @@ speech-language	English	英语
 	Danmaku peak	弹幕高峰
 	Manual	手动
 	This recording's review data could not be read	无法读取这场录播的选段数据
-	Import a recording	导入一场录播
-	Then let AI find its highlights.	然后让 AI 找出高能片段。
 	Import Recording…	导入录播…
 	{count} candidates · {kept} kept	{count} 个候选 · 保留 {kept}
 	Recording · {name}	录播 · {name}
@@ -170,9 +217,10 @@ speech-language	English	英语
 	Mark pending	改回待定
 	Refine in Timeline	在时间线中精剪
 	No candidates yet	还没有候选
-	Transcribe the recording, find superchat thanks and let AI pick highlights.	自动转写字幕、识别 SC 致谢，并由 AI 找出高能片段。
+	{assigned}/{cues} assigned · {kept} kept	已分人 {assigned}/{cues} · 保留 {kept}
+	Subtitles ready	字幕已就绪
+	Analyze or mark a clip to get started	暂无候选，分析或手动标记片段
 	Analyze This Recording	分析这场录播
-	Add Manually	手动添加
 	Select a candidate to see its properties	选择一个候选查看属性
 	Origin	来源
 	Reason	理由
@@ -188,8 +236,6 @@ speech-language	English	英语
 	Find Highlights with AI	AI 找高能片段
 	Needs subtitles first	需要先有字幕
 	Import Danmaku XML…	导入弹幕 XML…
-	AI Services…	AI 服务…
-	Speech Model…	语音模型…
 	Transcribing subtitles	正在转写字幕
 	AI finding highlights	AI 正在找高能片段
 	Service	服务
@@ -208,6 +254,9 @@ speech-language	English	英语
 	AWS Region	AWS 区域
 	Access Key ID	访问密钥 ID
 	Add Service	添加服务
+	Edit Service	编辑服务
+	Hide Service Details	收起服务详情
+	No model selected	未选择模型
 	Available Models	可用模型
 	Bearer Token	Bearer 令牌
 	Cannot start the environment check.	无法开始环境检测。
@@ -220,7 +269,6 @@ speech-language	English	英语
 	Downloading…	正在下载…
 	Downloading… {done} of {total}	正在下载… {done} / {total}
 	Environment	运行环境
-	Everything required is ready.	必需项均已就绪。
 	Found	已找到
 	Get List	获取列表
 	Getting List…	正在获取…
@@ -251,6 +299,9 @@ speech-language	English	英语
 	Model Folder	模型文件夹
 	Recognize Speech	识别语音
 	Speech model download	语音模型下载
+	Speech model download failed: {error}	语音模型下载失败：{error}
+	Wait for the speech model download to finish before changing the model folder.	请等语音模型下载完成后再更换模型文件夹。
+	Cancelling…	正在取消…
 	Speech recognition	语音识别
 	Speech recognition complete: {lines} subtitle lines	语音识别完成：{lines} 行字幕
 	Speech recognition stopped: {e}	语音识别已停止：{e}
@@ -269,15 +320,18 @@ speech-language	English	英语
 	Found {found} highlights; they are waiting in the candidates	找到 {found} 个高能片段，已放进候选
 	Recognise speech or import subtitles or a chat log first	请先识别字幕，或导入字幕或弹幕
 	this recording has no work database entry	工作库里没有这场录播
-	Find Highlights Without AI	不用 AI 找高能片段
+	Find Highlights Without AI	本地查找高能片段
 	Needs subtitles or danmaku first	需要先有字幕或弹幕
 	No new highlights found	没有找到新的高能片段
 	Proofreading complete: {lines} lines to check	校对完成：{lines} 行字幕待你核对
+	Proofreading partly complete: sections checked {checked}, failed {failed}; lines to check from this run: {lines}	校对部分完成：已检查 {checked} 段，{failed} 段未能校对；本次有 {lines} 行待核对
 	Proofreading stopped: {detail}	校对已停止：{detail}
 	Proofreading complete: nothing to correct	校对完成：没有需要改的地方
 	proofreading is already running	校对已经在进行中
 	AI proofreading	AI 校对字幕
 	accept a suggestion first	请先接受至少一条建议
+	need suggestion `ids` (a non-empty list of integers)	请提供要处理的建议（至少一条）
+	suggestion not found for the subtitles in use	在当前字幕版本中找不到该建议
 	Recognise speech or import subtitles first	请先识别字幕或导入字幕
 	Proofread Subtitles with AI	AI 校对字幕
 	Proofreading Suggestions…	校对建议…
@@ -287,7 +341,7 @@ speech-language	English	英语
 	Ignore	忽略
 	Apply {count} Accepted	应用 {count} 条已接受的建议
 	Corrected {changed} lines in a new subtitle version	已在新的字幕版本里改正 {changed} 行
-	Open Whole Recording with Subtitles	整场录播带字幕开成序列
+	Open Whole Recording with Subtitles	带字幕打开整场录播
 	Opened the whole recording as a sequence with {lines} subtitle lines	已把整场录播开成序列，带 {lines} 行字幕
 	Imported	导入的
 	Recognized	识别的
@@ -309,7 +363,11 @@ speech-language	English	英语
 	Download Speech Model?	下载语音模型？
 	Transcription needs the speech model {name} first. It starts by itself once the download finishes.	转写需要先下载语音模型 {name}，下载完成后自动开始转写。
 	Exporting {count} clips…	正在导出 {count} 条片段…
-	Candidate added; adjust its In and Out in the Source monitor.	已添加候选，请在源监视器里调整入点和出点。
+	Confirm Clip Export	确认出片
+	These clips have empty or deleted edits and will use the original recording ranges.	以下候选的精剪序列为空或已删除，继续出片将使用原录播范围。
+	These clips will export without subtitles because their saved subtitle versions are missing.	以下候选的字幕版本已丢失，继续出片将只导出视频。
+	Export Batch	继续出片
+	The export changed. Choose Export again.	出片内容已变化，请重新点击「出片」。
 	Saved as a new subtitle version; switch to it in Subtitle Version	已另存为新的字幕版本，可在“字幕版本”中切换
 	Reading Super Chats	念 SC 互动
 	Analysis stopped: {count} candidates kept	分析已停止，保留了 {count} 个候选
@@ -332,8 +390,567 @@ speech-language	English	英语
 	Merge with Next	与下一个合并
 	Accept Selected	接受所选
 	Ignore Selected	忽略所选
+	Background colour	背景颜色
+	Outline	描边
+	Outline width	描边宽度
+	Outline colour	描边颜色
 	Listen	试听
 	All sources	全部来源
 	Local signals	本地信号
 	Hardware Encoding	硬件编码
 	Use the hardware encoder when available	可用时使用硬件编码器
+	Reset caption style to defaults	恢复默认字幕样式
+	Caption Style	字幕样式
+	Coordinates	坐标
+	Back to Anchor	回到锚点
+	Copy Track Style	复制轨道样式
+	Paste Track Style	粘贴轨道样式
+	Save Current Style as Preset…	将当前样式保存为预设…
+	Caption style actions and presets	字幕样式操作与预设
+	Delete preset	删除预设
+	Save caption style preset	保存字幕样式预设
+	Cancel saving caption style preset	取消保存字幕样式预设
+	Find media	查找媒体
+	Relative to the project first	优先按工程相对路径查找
+	At its saved location first	优先按保存时的绝对路径查找
+	AI Integrations	AI 集成
+	{total} suggestions · {accepted} accepted	共 {total} 条建议 · 已接受 {accepted} 条
+	Analyze This Group Stream	分析这场团播
+	Switch to Group Mode	切换至团播模式
+	Back to Recording Analysis	返回分析录播
+	Group stream:	预计
+	people in this group	人
+	People in this group stream	预计人数（2–8 人）
+	Enter Group Mode	进入团播模式
+	Open the group stream model settings	打开团播模型设置
+	Model not installed	未安装对应模型
+	Import group dialogue first	请先导入团播对白
+	Import dialogue with speaker labels first	请先导入带说话人标签的对白
+	{assigned}/{cues} lines assigned · {speakers} speaker labels	{assigned}/{cues} 条对白已标注 · {speakers} 个说话人标签
+	AI finding group highlights	AI 正在寻找团播高光
+	Analyze Group Dialogue with AI	用 AI 分析团播对白
+	You can import group dialogue without installing a model.	无需安装模型，也可导入带标签的团播对白。
+	Speaker unknown	说话人未知
+	Group Stream Recognition	团播识别
+	Group Stream Model	团播模型
+	Check Group Recognition Settings	检查识别设置
+	Import subtitles or transcribe this group stream locally	可导入字幕，或在本机转写这场团播
+	Preparing group subtitles	正在准备团播字幕
+	Preparing recording audio	正在准备录播音频
+	Transcribing dialogue on the CPU	正在用 CPU 转写对白
+	Detecting speakers on the GPU	正在用 GPU 区分说话人
+	Assigning dialogue to speakers	正在为对白标注说话人
+	Saving group subtitles	正在保存团播字幕
+	Group subtitles are ready	团播字幕已就绪
+	Group recognition stopped	团播识别已中断
+	{lines} dialogue cues	{lines} 句对白
+	Retry	重试
+	New group subtitles are ready	新的团播字幕已就绪
+	Use New Subtitles	使用新字幕
+	Choose Dialogue for Group Recognition	对白来源
+	The selected version supplies the dialogue and timing. Speaker assignment is saved in a separate group subtitle version.	沿用所选版本的对白和时码，分人结果另存为团播字幕版本。
+	Use Selected Dialogue	使用所选对白
+	Transcribe the Audio Again	重新转写音频
+	Group Recognition Needs Setup	请先设置团播识别
+	Install SenseVoice under Subtitle Recognition to transcribe the audio.	请先在「本地转写」安装 SenseVoice，生成对白。
+	Install the model and check the runtime and GPU under Group Recognition.	请在「说话人识别」安装模型，检查运行时和显卡。
+	Open VOD Settings	打开 VOD 设置
+	Analyze Dialogue Only	仅按对白分析
+	Automatic GPU Selection	自动选择显卡
+	Model verification failed	模型校验失败
+	Runtime unavailable	运行时不可用
+	Nemotron 3 Q8_0 ({size})	Nemotron 3 Q8_0（{size}）
+	Verifying and importing the local model…	正在验证并导入本地模型…
+	Install from File…	从文件安装…
+	GGUF model	GGUF 模型
+	Recognition Runtime	识别运行时
+	Choose Runtime Folder…	选择运行时文件夹…
+	Choose the extracted NeMo-Speech.cpp runtime folder containing bin/nemo-speech.exe.	请选择解压后包含 bin/nemo-speech.exe 的运行时文件夹。
+	The NeMo-Speech.cpp release path must be absolute	NeMo-Speech.cpp 运行时必须使用绝对路径。
+	Install Runtime Offline…	离线安装运行时…
+	Microsoft Visual C++ Runtime License	Microsoft Visual C++ 运行时许可协议
+	Agree and Install	同意并安装
+	Accept the Microsoft Visual C++ runtime license to install the bundled runtime	安装内置运行时需要同意 Microsoft Visual C++ 运行时许可协议
+	Installing the runtime…	正在安装运行时…
+	Runtime package verification failed	运行时包校验失败
+	Install a verified runtime to test the GPU	请安装通过校验的运行时以检测显卡
+	Waiting for the runtime…	正在等待运行时…
+	Verifying recognition files…	正在校验识别文件…
+	Detecting Vulkan adapters…	正在检测 Vulkan 显卡…
+	Testing Vulkan adapter…	正在测试 Vulkan 显卡…
+	Vulkan adapter detection timed out after 15 seconds	Vulkan 显卡检测在 15 秒后超时
+	Vulkan adapter test timed out after 30 seconds	Vulkan 显卡测试在 30 秒后超时
+	Not checked	未检测
+	Detect Automatically	自动检测
+	Recognition GPU	识别显卡
+	Choose an adapter from the current Vulkan device list	请从当前 Vulkan 显卡列表选择显卡。
+	No compatible GPU detected	未检测到兼容显卡
+	Unavailable GPU ({key})	显卡不可用（{key}）
+	{device} · {reason}	{device} · {reason}
+	Ready for Offline Group Recognition	可离线识别团播
+	Speakers Not Assigned	未分人
+	Group recognition	团播识别
+	Nemotron model download	下载 Nemotron 模型
+	Nemotron model import	导入 Nemotron 模型
+	Nemotron runtime check	检查 Nemotron 运行时
+	Nemotron runtime installation	安装 Nemotron 运行时
+	Group recognition stopped before completion	团播识别尚未完成，可重试
+	Download the SenseVoice speech model first	请先下载 SenseVoice 语音模型
+	From a Recording to Clips	从录播到切片
+	Import Recording	导入录播
+
+# Craft docking controls used by the Recording Review workspace.
+@id	splitter.resize	调整面板大小
+@id	dockRoot.panels	面板
+@id	floatingGroup.resize	调整面板窗口大小
+@id	dockGroup.move	移动面板组
+@id	dockColumn.move	移动面板列
+@id	dockColumn.collapse	将面板列折叠为图标
+@id	dockColumn.expand	展开面板列
+@id	dockColumn.twoSteps	显示为两列
+@id	dockColumn.oneStep	显示为一列
+@id	floatingGroup.move	移动面板窗口
+@id	floatingGroup.close	关闭面板窗口
+@id	dockGroup.panelMenu	面板菜单
+@id	dockGroup.closePanel	关闭{name}
+@id	workspaceSwitcher.choose	选择工作区
+@id	workspaceSwitcher.menu	工作区
+@id	paneArea.menu	窗格选项
+	Cannot create folder: {error}	无法创建文件夹：{error}
+	VOD hit an error	VOD 遇到错误
+	Use Default Location	使用默认位置
+
+# FilmCraft 6085b1cc: new labels, tooltips, and messages.
+	{color} name	{color}标签名称
+	(none)	（无）
+	A save dialog is unavailable	无法打开保存对话框
+	A search bin lists its matches under its disclosure; it does not open in place, in a tab or in a window	搜索素材箱在展开后列出匹配项，无法就地、在标签页或在窗口中打开
+	AI apps on this computer can then open, edit and save projects in this window through plain filmcraft-cli mcp, which finds the window by itself.	此计算机上的 AI 应用可通过 filmcraft-cli mcp 自动找到此窗口，并在其中打开、编辑和保存工程。
+	Action	操作
+	Add or edit Page on the selected line	为选中行添加或编辑页码
+	Add or edit Scene on the selected line	为选中行添加或编辑场次
+	Audio Previews	音频预览
+	Audio analysis	音频分析
+	Audio {n}	音频 {n}
+	Audio: {value}	音频：{value}
+	Average Data Rate: {value}	平均数据速率：{value}
+	Bypassed	已旁路
+	Camera	摄像机
+	Candle	镜次条
+	Caption style	字幕样式
+	Caption tools	字幕工具
+	Capture Format	采集格式
+	Captured View	采集视图
+	Captured and Generated	采集与生成
+	Channel Format	声道格式
+	Choose a script	选择剧本
+	Clip Overlap	剪辑重叠
+	Codec	编解码器
+	Color Picker	颜色选择器
+	Colour: {value}	颜色：{value}
+	Column	列
+	Comments	备注
+	Constant QP needs a hardware encoder that takes these settings	恒定 QP 需要支持这些设置的硬件编码器
+	Corner radius	圆角半径
+	Couldn't open {path}: {error}	无法打开 {path}：{error}
+	Couldn't show {path} in the file manager: {error}	无法在文件管理器中显示 {path}：{error}
+	Create rectangle mask	创建矩形蒙版
+	Crossover 1	分频点 1
+	Crossover 2	分频点 2
+	Crossover 3	分频点 3
+	Cy	青
+	Delete Mask Vertices	删除蒙版顶点
+	Demosaic	去马赛克
+	Disk space	磁盘空间
+	Display	显示
+	Display Format	显示格式
+	Download natural voices ({mb} MB)…	下载自然语音（{mb} MB）…
+	Download the natural voices? {mb} MB, once.	是否下载自然语音？仅需下载一次，共 {mb} MB。
+	Downloading natural voices	正在下载自然语音
+	Dropping frames	正在丢帧
+	Editable properties	可编辑属性
+	Editing Mode	编辑模式
+	Effect properties	效果属性
+	Effect slot	效果槽
+	Effect slot {n}	效果槽 {n}
+	Effects menu	效果菜单
+	Enter a name and path	输入名称和路径
+	Entry	条目
+	Expansion	扩展
+	Exposure (stops)	曝光（档）
+	Eyedropper: the clip's effects changed; arm it again	剪辑效果已更改，请重新启用吸管
+	Family	字体族
+	Fields	场序
+	File Path: {value}	文件路径：{value}
+	File Size: {value}	文件大小：{value}
+	Files	文件
+	Files can't be imported here	无法在此处导入文件
+	FilmCraft GPU Acceleration (wgpu)	FilmCraft GPU 加速（wgpu）
+	FilmCraft Software Only (CPU)	FilmCraft 仅用软件（CPU）
+	FilmCraft shortcuts	FilmCraft 快捷键
+	Find in	查找范围
+	Find in Script	在剧本中查找
+	Folders	文件夹
+	Fonts used in the project	工程使用的字体
+	Frames per Still	每张静态图像的帧数
+	Free draw mask	自由绘制蒙版
+	From {source} and github.com/cmusphinx/cmudict (pronunciations). Licence: {licence}. Every file is checked against a pinned SHA-256.	来源为 {source} 和 github.com/cmusphinx/cmudict（发音词典）。许可证：{licence}。每个文件均按固定的 SHA-256 校验值验证。
+	Gradient Position	渐变位置
+	Graphics template	图形模板
+	HLG to SDR	HLG 转 SDR
+	Hardware encoders support neither two-pass encoding nor constant quality mode	硬件编码器不支持两遍编码和恒定质量模式
+	Import Text…	导入文本…
+	Include Handles	包含剪辑余量
+	Include {row}	包含 {row}
+	Input	输入
+	Invalid duration	时长无效
+	Jump to {caption} label	跳转到 {caption} 标签
+	Keyboard shortcuts	键盘快捷键
+	Keyframe	关键帧
+	Layout	布局
+	Let AI agents use this window	允许 AI 智能体使用此窗口
+	Line {current} of {total}	第 {current} 行，共 {total} 行
+	Mark this line at the Source playhead	在源监视器播放头处标记此行
+	Marker menu	标记菜单
+	Mask	蒙版
+	Mask offsets	蒙版偏移
+	Mask path	蒙版路径
+	Mask roundness	蒙版圆度
+	Match	匹配
+	Max	最大值
+	Media Name	媒体名称
+	Min	最小值
+	Monitor controls	监视器控件
+	Name the preset	输入预设名称
+	Next match	下一处匹配
+	No file dialog is available here; type the path instead.	此处无法打开文件对话框，请直接输入路径。
+	No file service is available	文件服务不可用
+	Normalize Mix Track to	将混合轨道标准化至
+	Number of Channels	声道数
+	Off Screen	画外
+	Offset Audio by	音频偏移量
+	Operator	运算符
+	Ordering	排序
+	Outline Color	描边颜色
+	Outline Width	描边宽度
+	Passed	通过
+	Peak Amplitude:	峰值振幅：
+	Picture	画面
+	Pixel Aspect Ratio	像素宽高比
+	Playing in time	实时播放
+	Pre-roll	预卷
+	Presets can't be renamed here.	无法在此处重命名预设。
+	Preview File Format	预览文件格式
+	Previous match	上一处匹配
+	Project Auto Save	工程自动保存
+	Projection	投影
+	Property	属性
+	Property name	属性名称
+	Quantizer	量化器
+	Reconnected {count} Script candle(s)	已重连 {count} 条剧本镜次条
+	Renderer	渲染器
+	Resize folders	调整文件夹区域大小
+	Rulers	标尺
+	Save changes to “{name}” before closing?	关闭前是否保存对“{name}”的更改？
+	Scope	示波器
+	Script help	剧本帮助
+	Script line	剧本行
+	Script mark	剧本标记
+	Script settings	剧本设置
+	Script toolbar	剧本工具栏
+	Search text	搜索文本
+	Send slot	发送槽
+	Send slot {n}	发送槽 {n}
+	Set selected candle rows to the current color; right-click for palette	将选中的镜次行设为当前颜色。右键单击可打开调色板
+	Setup	机位设置
+	Shot/Take	镜头／条次
+	Show: Search fields	显示项目：搜索字段
+	Slip Monitor	滑移监视器
+	Source and sequence	源素材和序列
+	Start	开始
+	Subclip:	子剪辑：
+	Synthesizing speech	正在合成语音
+	Target	目标
+	Target Duration	目标时长
+	Temperature (K)	色温（K）
+	Template Name	模板名称
+	Template: {name}	模板：{name}
+	Templates	模板
+	That session was already recovered or discarded.	该会话已恢复或丢弃。
+	The clip or the sequence changed while the Clip Mismatch question was open; the edit was not made.	“剪辑不匹配”对话框打开后，剪辑或序列已发生变化，此次编辑未执行。
+	The clip's effects changed while the LUT was chosen; the LUT was not set.	选择 LUT 期间剪辑效果已更改，未应用 LUT。
+	The frame rate changed. Reopen the marker to continue.	帧率已更改。请重新打开标记以继续。
+	The mask could not be placed on the clip	无法将蒙版放到剪辑上
+	These are the settings of “{name}”, which is no longer the active sequence. Cancel and open Sequence Settings again.	这些是“{name}”的设置，但它已不再是当前序列。请取消并重新打开“序列设置”。
+	These tracks belong to a sequence that is no longer active. Make it active again, or cancel.	这些轨道所属的序列已不再是当前序列。请重新激活它，或取消操作。
+	This Nightly window can't take AI agents. Use the stable FilmCraft for them, or plain filmcraft-cli mcp --headless, which works without a window.	此 Nightly 窗口不支持 AI 智能体。请使用 FilmCraft 稳定版，或通过 filmcraft-cli mcp --headless 在无窗口模式下使用。
+	This format does not support 16 bit	此格式不支持 16 位
+	Time ruler	时间标尺
+	Timebase	时间基准
+	Times	时间
+	Toggle off-screen passage	切换段落的画外标记
+	Total Duration: {value}	总时长：{value}
+	Transcript words	转录词语
+	Transition controls	转场控件
+	Transition settings	转场设置
+	Transition timeline	转场时间轴
+	Transport	播放控制
+	Trim Monitor	修剪监视器
+	True Peak	真峰值
+	Type: {value}	类型：{value}
+	UI	界面
+	Uses	使用次数
+	Variations	变体
+	Vertical text cannot wrap in a box	框内的竖排文本无法换行
+	Video {n}	视频 {n}
+	Video: {value}	视频：{value}
+	White balance	白平衡
+	Yl	黄
+	no Hindi font is installed on this system (for example Nirmala UI or Noto Sans Devanagari); the interface language is unchanged	系统未安装印地语字体（例如 Nirmala UI 或 Noto Sans Devanagari），界面语言保持不变
+	no Hindi font is installed on this system; the interface stays in English	系统未安装印地语字体，界面继续使用英语
+	no clip	无剪辑
+	no sequence	无序列
+	the installed fonts cannot draw this language; the interface stays in English	已安装的字体无法显示此语言，界面继续使用英语
+	the interface stays in English until a Hindi catalog exists	印地语词表可用前，界面继续使用英语
+	the presets folder is not available in this session	当前会话无法访问预设文件夹
+	{db} dB	{db} dB
+	{label}:	{label}：
+	{name} · {mode} · {secs} s	{name} · {mode} · {secs} 秒
+	{n} bins	{n} 个分组
+	{points} pt	{points} 磅
+	{seconds} s	{seconds} 秒
+	{voice} (download)	{voice}（下载）
+	{v}/s	每秒 {v}
+	{width} px	{width} 像素
+	Add Custom Color…	添加自定义颜色…
+	Create New Graphic	新建图形
+	Decrease Interface Zoom	缩小界面
+	Enable Track for Recording	启用轨道录制
+	Increase Interface Zoom	放大界面
+	Link Clip	链接剪辑
+	Marker Properties…	标记属性…
+	Remove from Recent Files	从最近文件中移除
+	Run on Items	对所选项目运行
+	Save Caption Style Preset	保存字幕样式预设
+	Show Audio Waveforms	显示音频波形
+	Solo Safe	独奏保护
+	This preference is not available yet.	此首选项暂不可用。
+	Wait for playback frames	等待播放帧
+	Lined Script Pre-Roll Playback	标记剧本预卷播放
+	The previous VOD session did not finish normally. No diagnostics have been sent.	上一次 VOD 会话未正常结束。未发送任何诊断数据。
+	VOD could not record session health in its private profile. Abnormal-exit detection is unavailable.	VOD 无法在独立配置目录中写入会话状态，无法检测异常退出。
+	The VOD executable has no parent directory	无法确定 VOD 可执行文件所在目录
+	{n} item	{n} 项
+	{n} session has unsaved changes:	{n} 个会话有未保存的更改：
+
+# Craft preferences, workspaces, document prompts, and background-task words.
+@id	preferences.searchLabel	搜索设置
+@id	preferences.clearSearch	清除搜索
+@id	preferences.pagesLabel	页面
+@id	preferences.matchOne	{n} 项匹配
+@id	preferences.matchOther	{n} 项匹配
+@id	preferences.noMatches	没有符合条件的设置
+@id	preferences.emptyPage	这些设置暂不可用。
+@id	preferences.prev	上一页
+@id	preferences.resetSection	重置此页设置
+@id	preferences.cannotOk	目前无法应用这些设置。
+@id	settingsDocument.restart	下次启动时生效。
+@id	settingsDocument.invalid	无法应用这些设置：{error}
+@id	newWorkspaceDialog.builtIn	已有同名内置工作区。
+@id	newWorkspaceDialog.replaces	已有同名保存的工作区。点击“确定”将替换它。
+@id	newWorkspaceDialog.captureNote	面板位置始终随工作区保存。
+@id	newWorkspaceDialog.menus	菜单
+@id	newWorkspaceDialog.toolbar	工具栏
+@id	deleteWorkspaceDialog.title	删除工作区
+@id	deleteWorkspaceDialog.workspace	工作区
+@id	deleteWorkspaceDialog.current	无法删除当前工作区。
+@id	prompt.confirmDeleteOne	删除 {name}？
+@id	prompt.confirmDeleteMany	删除 {things}？{names}
+@id	prompt.damagedTitle	文件损坏
+@id	prompt.damagedMessage	“{name}”含有损坏的数据。仍要打开吗？
+@id	prompt.openAnyway	仍要打开
+@id	prompt.changedOnDiskTitle	文件已更改
+@id	prompt.changedOnDiskMessage	在此处打开或保存“{name}”后，其他应用更改了它。
+@id	prompt.changedOnDiskDetail	用当前文档替换该文件，或取消后另存为以保留两份副本。
+@id	prompt.replaceFileTitle	替换文件
+@id	prompt.replaceFileMessage	“{name}”已存在。是否替换？
+@id	prompt.replaceFileDetail	保存对话框中的名称为“{answered}”。
+@id	prompt.trashMaskTitle	删除蒙版
+@id	prompt.trashMaskMessage	移除前是否将蒙版应用到图层？
+@id	prompt.trashVectorMaskTitle	删除矢量蒙版
+@id	prompt.trashVectorMaskMessage	是否删除矢量蒙版？
+@id	prompt.customTitle	确认
+@id	unsaved.title	未保存的更改
+@id	unsaved.closing	关闭前是否保存对“{name}”的更改？
+@id	unsaved.quitting	退出前是否保存对“{name}”的更改？
+@id	unsaved.reverting	将“{name}”还原到上次保存的版本？更改将丢失。
+@id	unsaved.applyToAll	应用于全部
+@id	recovery.title	恢复未保存的工作
+@id	recovery.message	“{name}”有上次运行时未保存的更改，自动保存于 {age}。
+@id	recovery.protected	受密码保护
+@id	recovery.session	{name} · {age}
+@id	jobProgress.hide	在后台继续
+@id	fullWindowTitle.zoomed	{name}（{subject}，{zoom}）
+@id	fullWindowTitle.subject	{name}（{subject}）
+@id	fullWindowTitle.zoomOnly	{name}（{zoom}）
+@id	fullWindowZoomBar.fitInView	适应视图
+@id	fullWindowStatus.updating	正在更新预览
+@id	fullWindowStatus.failed	预览失败：{error}
+@id	fullWindowStatus.lost	预览不可用
+@id	bars.statusTimeLeft	剩余 {time}
+@id	common.dontShowAgain	不再显示
+@id	common.resetToDefault	恢复默认值
+@id	common.resetToValue	恢复默认值：{value}
+@id	common.caption	{caption}：
+@id	common.recording	正在录制
+@id	table.headerSort	点击排序。
+@id	table.headerMove	拖动可移动此列。
+@id	table.headerResize	拖动列边缘可调整宽度。
+@id	table.columnDivider	列分隔线
+@id	dockCommands.undockGroup	取消面板组停靠
+@id	dockCommands.closeGroup	关闭面板组
+	Close Other Panels in Group	关闭组内其他面板
+	Float Tab Group	浮动面板组
+	Move Panel To…	移动面板至…
+	Move Group To…	移动面板组至…
+	Move Group Up	上移面板组
+	Move Group Down	下移面板组
+	Collapse to Icons	折叠为图标
+	Auto-Collapse Iconic Panels	自动折叠图标面板
+	Load…	加载…
+	Save…	保存…
+	Replace…	替换…
+	Show Folder	显示文件夹
+	Grid View	网格视图
+	New Group…	新建组…
+@id	menu.panelMoveTo	移动面板至
+@id	namedPresetRow.saveAsNew	另存为新预设…
+@id	namedPreset.new	新建预设…
+@id	namedPresetRow.more	管理预设
+	Search captions	搜索字幕
+	Caption track	字幕轨道
+	Caption in	字幕入点
+	Caption out	字幕出点
+	Caption text	字幕文本
+	Caption font	字幕字体
+	Caption font style	字幕字形
+	Caption size	字幕字号
+	Text colour	文字颜色
+	Caption horizontal offset	字幕水平偏移
+	Caption vertical offset	字幕垂直偏移
+	Rename Caption Track…	重命名字幕轨道…
+	Select a caption track to rename.	请选择要重命名的字幕轨道。
+	The sequence changed. Reopen Rename Caption Track from the track header.	当前序列已切换，请从轨头重新打开「重命名字幕轨道」。
+	Sync in this recording	同步到本场
+	Use at most 240 printable characters for the track name.	轨道名称最多可输入 240 个可显示字符。
+	Recording changed; confirm the group dialogue again	录播已更换，请重新确认团播对白。
+	Correct Speakers…	纠正说话人归属…
+	Correct Group Speakers	纠正团播说话人归属
+	Correct Group Subtitle Speakers	纠正团播字幕说话人归属
+	Speaker correction	人工纠正归属
+	Unknown speaker	未知说话人
+	Changed	已修改
+	Change speakers in a range (line start times)	按字幕句的起始时码批量改号
+	Start (s)	起点（秒）
+	End (s)	终点（秒）
+	Swap both speakers	互换两个编号
+	Preview Range Changes	预览范围内修改
+	Discard Changes	放弃修改
+	Save New Subtitle Version	保存为新字幕版本
+	{count} speaker changes to save	有 {count} 句归属待保存
+	Saved {count} speaker changes in a new subtitle version	已将 {count} 句归属修改保存为新字幕版本
+	Select a line to listen and change its speaker. Review your changes before saving a new subtitle version.	选中字幕句后可以试听原音、修改归属。请核对修改后再保存新字幕版本。
+	Group subtitle version changed; reopen speaker correction	团播字幕版本已切换，请重新打开归属纠错。
+	Choose the group subtitle version to correct	请选择要纠正的团播字幕版本。
+	Choose cue changes and a speaker from 1 to 8 or Unknown	请选择要改的字幕句，并指定 1 至 8 号说话人或「未知」。
+	No speaker assignments changed	说话人归属没有变化。
+	Listen to Line	试听原句
+	Quoted Dialogue	引用对白
+	Original Quotes (Range Changed)	原引用（候选范围已修改）
+	{lines} dialogue cues · up to {windows} windows · {bytes} bytes	{lines} 句对白 · 最多 {windows} 个窗口 · {bytes} 字节
+	Dialogue Preview	对白预览
+	Restore Analysis Results…	恢复历史分析结果…
+	Restore Analysis Results	恢复历史分析结果
+	Add verified suggestions saved on this computer to the current recording.	将本机保存的分析结果添加到当前录播。
+	Group subtitle version changed; reopen recovery	字幕版本已切换，请重新打开「恢复历史分析结果」。
+	Ordinary dialogue	复用普通对白
+	Choose an ordinary subtitle version	请选择普通录播字幕版本。
+	Group analysis was restarted	团播分析已由新任务接管。
+	Group analysis inputs changed	团播分析的输入已更改。
+	Group analysis window is no longer active	该团播分析窗口已结束。
+	Misheard word	误听词
+	Repeated words	重复识别
+	Group subtitle version changed; reopen proofreading suggestions	团播字幕版本已切换，请重新打开校对建议。
+	Group proofreading cue exceeds the input budget	单条团播字幕超出校对输入上限。
+	AI provider returned invalid group proofreading JSON	无法读取 AI 返回的团播校对结果，请重试。
+	Detect Speakers in This Version	识别说话人
+	Ordinary dialogue + Nemotron 3	普通对白 + Nemotron 3
+	Group dialogue + Nemotron 3	团播对白 + Nemotron 3
+	SenseVoice + Nemotron 3	SenseVoice + Nemotron 3
+	Install and verify the model to test the GPU	安装并验证模型后可测试 GPU。
+	The saved group text checkpoints are not continuous	已保存的团播对白不完整，请重新转写。
+	AI provider returned too many group proofreading suggestions	AI 服务返回的团播校对建议超出上限。
+	Sends dialogue and relative cue times with all speakers marked unknown. No filenames, media or biometric data are sent.	发送对白和素材相对时码，所有说话人标记为未知。不发送文件名、音视频或生物识别数据。
+	Sends dialogue, relative cue times, anonymous speaker labels, attribution and overlap status. No filenames, media or biometric data are sent.	发送对白、素材相对时码、匿名说话人标签、归属来源和重叠状态。不发送文件名、音视频或生物识别数据。
+	{lines} cues with unknown speakers, overlap or uncertain overlap	{lines} 句对白的说话人未知、存在重叠或重叠情况未确认
+	Analyze with Existing Speaker Labels	使用现有说话人标签分析
+	Group recognition has not started	团播识别尚未启动
+	Candidates use different subtitle versions	候选片段使用不同的字幕版本
+	Candidates with timeline edits cannot be merged	有时间线精剪的候选片段不能合并
+	The candidate's subtitle version is unavailable	此候选的字幕版本不可用
+	No subtitle lines fall inside the recording	没有落在录播范围内的字幕行
+	The work database is unavailable; existing subtitles were kept	工作数据库不可用，已保留现有字幕
+	Candidate limit reached; {count} suggestions could not be restored	已达到候选片段数量上限，有 {count} 条建议未恢复
+	Export queue finished ({count} failed or cancelled)	导出队列已结束（{count} 项失败或已取消）
+	Video completed; sidecar failed: {error}	视频已导出，但附件写入失败：{error}
+	AI analysis incomplete: parts {parts} of {total} failed, {count} verified candidates kept: {error}	首个原因：{error}。共 {total} 段，本次新增 {count} 条候选。未完成：{parts}。
+	Separating speakers	正在区分说话人
+	Matching dialogue	正在匹配对白
+	Saving subtitles	正在保存字幕
+	Less than 1 second	不足 1 秒
+	{minutes} min {seconds} s	{minutes} 分 {seconds} 秒
+	View Details	查看详情
+	Audio skipped: {duration}	已跳过的音频：{duration}
+	New subtitles are ready	新字幕已就绪
+	Some audio was not recognized	有部分音频未识别
+	{task} failed	任务失败：{task}
+	Cancel task: {task}	取消任务：{task}
+	{name} · resume transcription first	{name} · 请先继续转写
+	Analysis partly complete: {parts} parts unfinished	分析还有 {parts} 段未完成
+	Finish transcribing this subtitle version before using it	请先完成这版字幕的转写
+	This subtitle version is already complete	这版字幕已转写完成
+	{assigned}/{cues} lines with speaker labels	已标注说话人 {assigned}/{cues} 句
+	Expected {expected} people · {labels} speaker labels found	预计 {expected} 人 · 识别出 {labels} 个说话人标签
+	You can analyze the dialogue without speaker labels.	可以仅按对白分析。
+	Merge with {title} · {from} → {to}	与「{title}」合并 · {from} → {to}
+	No next visible candidate	没有下一个可见候选
+	Unsaved Speaker Corrections	说话人纠错尚未保存
+	The recording or subtitle version changed. Return to the original version to finish these corrections.	录播或字幕版本已变更。请返回原字幕版本继续纠错。
+	Keep Draft and Close	保留草稿并关闭
+	Keep Editing	继续编辑
+	Clip length	时长
+	AI returned candidates, but none passed local validation	返回的候选均未通过字幕与范围核对，请重试
+	AI provider returned an invalid group candidate response structure	团播候选的返回格式不符合要求，请重试
+	AI provider returned no valid group candidates	团播建议均未通过对白核对，请重试
+	AI provider returned too many group candidates	本段团播返回的候选过多，请重试
+	Preview highlight	从高光前 3 秒开始预览
+	Impact {a}/25 · Story {b}/20 · Hook {c}/20	张力 {a}/25 · 完整性 {b}/20 · 开场 {c}/20
+	Standalone {a}/15 · Novelty {b}/10 · Editability {c}/10	独立观看 {a}/15 · 新意 {b}/10 · 可剪性 {c}/10
+	AI provider returned invalid group candidate JSON	无法读取 AI 返回的团播候选片段，请重试。
+	Complete this service before using it to analyse recordings.	请先补齐此服务的配置，再用它分析录播。
+	Could not save recording preferences. Changes from this attempt were not applied: {detail}	无法保存录播设置，本次修改未生效：{detail}
+	Recording preferences were saved. Other preferences could not be saved: {detail}	录播设置已保存，其他首选项保存失败：{detail}
+	Could not save preferences: {detail}	无法保存首选项：{detail}
+	Wait for the recognition GPU test to finish before saving.	请等待识别 GPU 测试完成后再保存。
+	GPU tested. Click OK to save the selection.	GPU 已通过测试。点击「确定」保存选择。
+	Installing speaker components…	正在安装说话人识别组件…
+	Checking speaker components…	正在检测说话人识别组件…
+	Test the selected recognition GPU again before saving.	保存前请重新测试所选的识别 GPU。
+	Verify the recognition model and runtime before testing a GPU.	请先验证识别模型和运行时，再测试 GPU。
+	Test Group Recognition Device	测试说话人识别设备
+	Speech recognition is already running; wait for it to finish	语音识别正在运行，请等待当前任务完成。
+	The recording changed before group subtitles could be published	录播素材已变化，未发布团播字幕。
+	The recording must match the saved run. Start a new group recognition run.	当前录播素材与已保存的任务不一致。请重新开始团播识别。
+	Expected speaker count changed; run group analysis again	预计人数已变化，请重新运行团播分析。
+	Not enough free space in the temporary audio folder: {folder}. Free space, then resume group recognition. ({error})	临时音频目录 {folder} 所在磁盘空间不足。请释放空间后继续团播识别。（{error}）
+	Could not write temporary audio in {folder}: {error}. Check write access and free space, then resume group recognition.	无法写入临时音频目录 {folder}：{error}。请检查写入权限和可用空间，再继续团播识别。

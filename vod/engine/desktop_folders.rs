@@ -47,6 +47,11 @@ impl Folder {
         let custom = self.custom(prefs).trim();
         if custom.is_empty() { exe_dir.join(self.default_name()) } else { PathBuf::from(custom) }
     }
+
+    pub(crate) fn resolve_draft(self, custom: &str, exe_dir: Option<&Path>) -> Option<PathBuf> {
+        let custom = custom.trim();
+        if custom.is_empty() { exe_dir.map(|dir| dir.join(self.default_name())) } else { Some(PathBuf::from(custom)) }
+    }
 }
 
 pub fn projects(s: &Session) -> Option<PathBuf> {

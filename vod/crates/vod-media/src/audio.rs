@@ -34,16 +34,16 @@ pub(crate) struct AudioTrack {
 
 impl AudioTrack {
     /// `None` when the file has no AAC audio FilmCraft can decode.
-    pub(crate) fn new(index: &Index, reader: &SharedReader) -> Option<Self> {
-        let packets = index.audio.packets.clone();
-        let first = packets.first()?;
-        let asc = index.audio.configs.get(usize::from(first.config))?;
-        let config = craft_audio::aac::AudioSpecificConfig::parse(asc).ok()?;
+    pub(crate) fn new(index: &Index, reader: &SharedReader) -> std::io::Result<Option<Self>> {
+        let Some(first) = index.audio.packets.first() else { return Ok(None) };
+        let Some(asc) = index.audio.configs.get(usize::from(first.config)) else { return Ok(None) };
+        let Ok(config) = craft_audio::aac::AudioSpecificConfig::parse(asc) else { return Ok(None) };
         // HE-AAC with implicit signalling only shows in its first access units
-        let units: Vec<Vec<u8>> = packets.iter().take(RATE_PROBE_PACKETS).filter_map(|p| crate::read_packet(reader, p).ok()).collect();
+        let units: Vec<_> = index.audio.packets.iter().take(RATE_PROBE_PACKETS).map(|p| crate::read_packet(reader, p)).collect::<std::io::Result<_>>()?;
         let rate = filmcraft_codecs::audio::aac_output_rate(asc, units.iter().map(Vec::as_slice)).unwrap_or(config.sample_rate);
         let channels = u32::try_from(config.channels()).ok().filter(|&c| c > 0).unwrap_or(2);
-        let (rate, channels) = filmcraft_media::bounded_audio_dimensions(rate, channels).ok()?;
+        let Ok((rate, channels)) = filmcraft_media::bounded_audio_dimensions(rate, channels) else { return Ok(None) };
+        let packets = index.audio.packets.clone();
         let configs = index.audio.configs.clone();
         let frames: Vec<Option<i64>> = configs.iter().map(|c| fixed_packet_samples(FixedFrames::Aac(c), &[], rate)).collect();
         let at = |ms: i64| i64::try_from(i128::from(ms) * i128::from(rate) / 1000).unwrap_or(if ms < 0 { i64::MIN } else { i64::MAX });
@@ -54,15 +54,15 @@ impl AudioTrack {
         let starts = contiguous_starts(times, (frame / 2).max(at(2) + 1));
         let info = AudioStreamInfo { sample_rate: rate, channels, codec: "AAC".into(), bits_per_sample: None };
         let state = Mutex::new(State { decoder: None, last: None, cache: HashMap::new(), order: VecDeque::new() });
-        Some(Self { info, packets, starts, configs, state })
+        Ok(Some(Self { info, packets, starts, configs, state }))
     }
 
-    /// Packet `i` decoded (silence for a packet that does not decode).
-    fn packet(&self, reader: &SharedReader, st: &mut State, i: usize) -> Arc<Vec<Vec<f32>>> {
+    /// Packet `i` decoded (silence for a codec error; source I/O errors are not cached).
+    fn packet(&self, reader: &SharedReader, st: &mut State, i: usize) -> std::io::Result<Arc<Vec<Vec<f32>>>> {
         if let Some(p) = st.cache.get(&i) {
-            return p.clone();
+            return Ok(p.clone());
         }
-        let decoded = Arc::new(self.decode(reader, st, i));
+        let decoded = Arc::new(self.decode(reader, st, i)?);
         st.cache.insert(i, decoded.clone());
         st.order.push_back(i);
         while st.order.len() > CACHED_PACKETS {
@@ -70,29 +70,29 @@ impl AudioTrack {
                 st.cache.remove(&old);
             }
         }
-        decoded
+        Ok(decoded)
     }
 
-    fn decode(&self, reader: &SharedReader, st: &mut State, i: usize) -> Vec<Vec<f32>> {
-        let Some(p) = self.packets.get(i) else { return Vec::new() };
+    fn decode(&self, reader: &SharedReader, st: &mut State, i: usize) -> std::io::Result<Vec<Vec<f32>>> {
+        let p = &self.packets[i];
+        let data = crate::read_packet(reader, p)?;
         let rate = self.info.sample_rate;
         if st.decoder.as_ref().is_none_or(|(c, _)| *c != p.config) {
             st.decoder = self.configs.get(usize::from(p.config)).and_then(|asc| PacketDecoder::aac(asc, rate).ok()).map(|d| (p.config, d));
             st.last = None;
         }
-        let Some((_, dec)) = st.decoder.as_mut() else { return Vec::new() };
+        let Some((_, dec)) = st.decoder.as_mut() else { return Ok(Vec::new()) };
         if i.checked_sub(1).is_none_or(|prev| st.last != Some(prev)) {
             // a seek: start clean, primed with the packet before (AAC overlaps one frame)
+            let prime = i.checked_sub(1).map(|k| &self.packets[k]).filter(|q| q.config == p.config).map(|prev| crate::read_packet(reader, prev)).transpose()?;
+            // Do not change the decoder's position until the source reads succeeded.
             dec.reset();
-            if let Some(prev) = i.checked_sub(1).and_then(|k| self.packets.get(k)).filter(|q| q.config == p.config)
-                && let Ok(data) = crate::read_packet(reader, prev)
-            {
-                let _ = dec.decode(&data, 0);
+            if let Some(prime) = prime {
+                let _ = dec.decode(&prime, 0);
             }
         }
         st.last = Some(i);
-        let Ok(data) = crate::read_packet(reader, p) else { return Vec::new() };
-        dec.decode(&data, 0).unwrap_or_default()
+        Ok(dec.decode(&data, 0).unwrap_or_default())
     }
 
     /// `frames` samples at `sample_rate` from output sample `start` (media time).
@@ -112,7 +112,7 @@ impl AudioTrack {
             if at >= end {
                 break;
             }
-            let pk = self.packet(reader, &mut st, i);
+            let pk = self.packet(reader, &mut st, i).map_err(|e| MediaError::Io(format!("cannot read FLV audio: {e}")))?;
             for (c, dst) in src.iter_mut().enumerate() {
                 let Some(chan) = pk.get(c.min(pk.len().saturating_sub(1))) else { continue };
                 for (k, v) in chan.iter().enumerate() {

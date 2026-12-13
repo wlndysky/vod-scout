@@ -1,100 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="VOD Scout 流程：录播 → 本地字幕识别 → 高能信号 → AI 分析 → 候选片段与标题 → 审看与微调 → 出片；中间三步由一键「分析这场录播」完成">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#17141f"/>
-      <stop offset="1" stop-color="#1d1730"/>
-    </linearGradient>
-    <linearGradient id="node" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a2440"/>
-      <stop offset="1" stop-color="#221d35"/>
-    </linearGradient>
-    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b5cf6"/>
-      <stop offset="1" stop-color="#6a3fd6"/>
-    </linearGradient>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 0 L10 5 L0 10 z" fill="#8b7fb8"/>
-    </marker>
-    <style>
-      .t  { font: 600 17px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #f1edff; }
-      .th { font: 600 17px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #ffffff; }
-      .s  { font: 400 12.5px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #a99fcc; }
-      .n  { font: 600 11px "JetBrains Mono","Cascadia Mono",Consolas,monospace; fill: #8b7fb8; letter-spacing: 1px; }
-      .b  { font: 600 13px "PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; fill: #c4b5fd; }
-    </style>
-  </defs>
-
-  <rect width="1200" height="300" rx="18" fill="url(#bg)"/>
-
-  <!-- one click covers transcription, signals and AI -->
-  <path d="M188 70 V58 H700 V70" fill="none" stroke="#8b5cf6" stroke-width="1.5" stroke-opacity="0.7"/>
-  <rect x="352" y="44" width="184" height="28" rx="14" fill="#2b2147" stroke="#8b5cf6" stroke-opacity="0.7"/>
-  <text x="444" y="63" text-anchor="middle" class="b">一键「分析这场录播」</text>
-
-  <!-- stages -->
-  <g>
-    <rect x="22" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
-    <text x="38" y="120" class="n">01</text>
-    <text x="92" y="150" text-anchor="middle" class="t">录播</text>
-    <text x="92" y="172" text-anchor="middle" class="s">FLV / MP4</text>
-  </g>
-  <g>
-    <rect x="190" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
-    <text x="206" y="120" class="n">02</text>
-    <text x="260" y="150" text-anchor="middle" class="t">本地字幕识别</text>
-    <text x="260" y="172" text-anchor="middle" class="s">SenseVoice · 本机 CPU</text>
-  </g>
-  <g>
-    <rect x="358" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
-    <text x="374" y="120" class="n">03</text>
-    <text x="428" y="150" text-anchor="middle" class="t">高能信号</text>
-    <text x="428" y="172" text-anchor="middle" class="s">不联网 · 秒级</text>
-  </g>
-  <g>
-    <rect x="526" y="96" width="140" height="92" rx="14" fill="url(#hot)"/>
-    <text x="542" y="120" class="n" style="fill:#e9ddff">04</text>
-    <text x="596" y="150" text-anchor="middle" class="th">AI 分析</text>
-    <text x="596" y="172" text-anchor="middle" class="s" style="fill:#e9ddff">整场读一次 · 分段问</text>
-  </g>
-  <g>
-    <rect x="694" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
-    <text x="710" y="120" class="n">05</text>
-    <text x="764" y="150" text-anchor="middle" class="t">候选片段</text>
-    <text x="764" y="172" text-anchor="middle" class="s">标题 + 两个备选</text>
-  </g>
-  <g>
-    <rect x="862" y="96" width="140" height="92" rx="14" fill="url(#node)" stroke="#3b3357"/>
-    <text x="878" y="120" class="n">06</text>
-    <text x="932" y="150" text-anchor="middle" class="t">审看 / 微调</text>
-    <text x="932" y="172" text-anchor="middle" class="s">保留 · 舍弃 · 精剪</text>
-  </g>
-  <g>
-    <rect x="1030" y="96" width="148" height="92" rx="14" fill="url(#node)" stroke="#8b5cf6" stroke-opacity="0.8"/>
-    <text x="1046" y="120" class="n">07</text>
-    <text x="1104" y="150" text-anchor="middle" class="t">出片</text>
-    <text x="1104" y="172" text-anchor="middle" class="s">视频 + SRT + 文案</text>
-  </g>
-
-  <!-- arrows -->
-  <g stroke="#8b7fb8" stroke-width="2" marker-end="url(#arrow)">
-    <line x1="164" y1="142" x2="186" y2="142"/>
-    <line x1="332" y1="142" x2="354" y2="142"/>
-    <line x1="500" y1="142" x2="522" y2="142"/>
-    <line x1="668" y1="142" x2="690" y2="142"/>
-    <line x1="836" y1="142" x2="858" y2="142"/>
-    <line x1="1004" y1="142" x2="1026" y2="142"/>
-  </g>
-
-  <!-- what feeds in and what comes out -->
-  <g>
-    <path d="M92 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
-    <text x="92" y="244" text-anchor="middle" class="s">+ 弹幕 XML（可选）</text>
-    <path d="M428 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
-    <text x="428" y="244" text-anchor="middle" class="s">SC 致谢 · 念 SC · 笑声 · 弹幕高峰</text>
-    <path d="M764 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
-    <text x="764" y="244" text-anchor="middle" class="s">理由 · 引用原话 · 本地核对</text>
-    <path d="M1104 188 V222" stroke="#4a4166" stroke-width="1.5" stroke-dasharray="3 4"/>
-    <text x="1104" y="244" text-anchor="middle" class="s">一条一个文件夹</text>
-  </g>
-  <text x="600" y="280" text-anchor="middle" class="s" style="fill:#6f6590">1 小时 42 分钟的录播：转写约 1 分钟 · AI 约 20 秒 · 不到 1.5 万 token</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="386" viewBox="0 0 1240 386" role="img" aria-labelledby="title description">
+<title id="title">从录播到切片</title>
+<desc id="description">导入视频，点击分析这场录播，本地转写并提取信号，AI 推荐候选；人工审看、精剪后批量导出。</desc>
+<defs>
+  <linearGradient id="sky" x2="1" y2=".34"><stop stop-color="#101d2a"/><stop offset="1" stop-color="#0b1019"/></linearGradient>
+  <linearGradient id="signal"><stop stop-color="#69d8fc"/><stop offset=".5" stop-color="#61eed0"/><stop offset="1" stop-color="#d4fa68"/></linearGradient>
+</defs>
+<rect width="1240" height="386" rx="24" fill="url(#sky)"/>
+<g font-family="Inter, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+<g fill="none" stroke="#324454" stroke-width="1.3"><path d="M325 44V273M620 44V273M915 44V273"/></g>
+<g transform="translate(178 0)" text-anchor="middle"><text y="63" font-size="18" fill="#7ddaff" font-weight="700" letter-spacing="3">01</text><text y="223" fill="#f5f9fd" font-weight="700" font-size="32">导入录播</text><text y="265" fill="#bbcad9" font-size="21">FLV / MP4 · 可附弹幕</text><g transform="translate(0 130)" stroke="#7ddaff" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-42 -17v-12q0-10 10-10h49" opacity=".45"/><rect x="-32" y="-28" width="76" height="57" rx="10"/><path d="M-2 -12L18 0 -2 12Z" fill="currentColor" color="#7ddaff"/></g></g>
+<g transform="translate(473 0)" text-anchor="middle"><text y="63" font-size="18" fill="#61e5df" font-weight="700" letter-spacing="3">02</text><text y="223" fill="#f5f9fd" font-weight="700" font-size="32">一键分析</text><text y="265" fill="#bbcad9" font-size="21">本地转写 · AI 挑片段</text><g transform="translate(0 130)" stroke="#61e5df" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-44 0v4m10-16v27m10-38v47m10-35v24m10-42v61M6-11v26m10-12v16m10-16v8" stroke-width="6"/><path d="M31-42Q32-25 48-24Q32-23 31-6Q30-23 14-24Q30-25 31-42Z" fill="#61e5df"/></g></g>
+<g transform="translate(768 0)" text-anchor="middle"><text y="63" font-size="18" fill="#87eec1" font-weight="700" letter-spacing="3">03</text><text y="223" fill="#f5f9fd" font-weight="700" font-size="32">审看候选</text><text y="265" fill="#bbcad9" font-size="21">回放对白 · 微调入出点</text><g transform="translate(0 130)" stroke="#87eec1" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<rect x="-44" y="-23" width="88" height="46" rx="6" opacity=".4"/><path d="M-19-29h-6v58h6m38-58h6v58h-6"/><path d="M-10 0l7 7 14-16" stroke-width="5"/></g></g>
+<g transform="translate(1063 0)" text-anchor="middle"><text y="63" font-size="18" fill="#d4fa68" font-weight="700" letter-spacing="3">04</text><text y="223" fill="#f5f9fd" font-weight="700" font-size="32">批量出片</text><text y="265" fill="#bbcad9" font-size="21">视频 · SRT 字幕 · 文案</text><g transform="translate(0 130)" stroke="#d4fa68" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-39 4v18q0 9 9 9h60q9 0 9-9V4M0-37v47m-14-14L0 10 14-4"/><path d="M-24 44h48" opacity=".42"/></g></g>
+<g stroke="url(#signal)" stroke-width="4" stroke-linecap="round"><path d="M50 325v4 M56 319v16 M62 323v8 M68 320v14 M74 321v12 M80 320v14 M86 319v16 M92 320v14 M98 312v30 M104 321v12 M110 305v44 M116 323v8 M122 304v46 M128 318v18 M134 310v34 M140 316v22 M146 317v20 M152 318v18 M158 322v10 M164 319v16 M170 324v6 M176 319v16 M182 324v6 M188 319v16 M194 322v10 M200 320v14 M206 321v12 M212 321v12 M218 319v16 M224 322v10 M230 315v24 M236 324v6 M242 309v36 M248 321v12 M254 305v44 M260 314v26 M266 308v38 M272 312v30 M278 316v22 M284 314v26 M290 322v10 M296 318v18 M302 325v4 M308 319v16 M314 323v8 M320 320v14 M326 322v10 M332 321v12 M338 320v14 M344 322v10 M350 319v16 M356 323v8 M362 318v18 M368 325v4 M374 313v28 M380 320v14 M386 309v36 M392 312v30 M398 310v34 M404 308v38 M410 316v22 M416 310v34 M422 323v8 M428 315v24 M434 324v6 M440 318v18 M446 322v10 M452 320v14 M458 321v12 M464 321v12 M470 320v14 M476 323v8 M482 319v16 M488 324v6 M494 319v16 M500 324v6 M506 317v20 M512 320v14 M518 314v26 M524 313v28 M530 313v28 M536 306v42 M542 318v18 M548 305v44 M554 324v6 M560 311v32 M566 322v10 M572 317v20 M578 321v12 M584 320v14 M590 320v14 M596 322v10 M602 319v16 M608 323v8 M614 319v16 M620 325v4 M626 319v16 M632 323v8 M638 319v16 M644 320v14 M650 318v18 M656 314v26 M662 317v20 M668 307v40 M674 321v12 M680 303v48 M686 323v8 M692 308v38 M698 319v16 M704 315v24 M710 319v16 M716 320v14 M722 320v14 M728 323v8 M734 319v16 M740 324v6 M746 319v16 M752 324v6 M758 319v16 M764 322v10 M770 320v14 M776 320v14 M782 320v14 M788 317v20 M794 321v12 M800 310v34 M806 324v6 M812 304v46 M818 320v14 M824 306v42 M830 315v24 M836 313v28 M842 316v22 M848 320v14 M854 318v18 M860 323v8 M866 319v16 M872 325v4 M878 319v16 M884 323v8 M890 320v14 M896 322v10 M902 321v12 M908 320v14 M914 322v10 M920 318v18 M926 323v8 M932 313v28 M938 324v6 M944 307v40 M950 317v20 M956 306v42 M962 311v32 M968 312v30 M974 311v32 M980 319v16 M986 315v24 M992 324v6 M998 318v18 M1004 324v6 M1010 319v16 M1016 322v10 M1022 320v14 M1028 321v12 M1034 321v12 M1040 320v14 M1046 323v8 M1052 319v16 M1058 325v4 M1064 317v20 M1070 323v8 M1076 312v30 M1082 316v22 M1088 309v36 M1094 309v36 M1100 313v28 M1106 307v40 M1112 320v14 M1118 311v32 M1124 325v4 M1130 316v22 M1136 323v8 M1142 319v16 M1148 322v10 M1154 321v12 M1160 320v14 M1166 322v10 M1172 319v16 M1178 324v6 M1184 319v16 M1190 325v4"/></g>
+<circle cx="178" cy="327" r="13" fill="#11202a"/><circle cx="178" cy="327" r="7" fill="#7ddaff"/>
+<circle cx="473" cy="327" r="13" fill="#11202a"/><circle cx="473" cy="327" r="7" fill="#61e5df"/>
+<circle cx="768" cy="327" r="13" fill="#11202a"/><circle cx="768" cy="327" r="7" fill="#87eec1"/>
+<circle cx="1063" cy="327" r="13" fill="#11202a"/><circle cx="1063" cy="327" r="7" fill="#d4fa68"/>
+</g></svg>

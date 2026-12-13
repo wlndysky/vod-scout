@@ -7,12 +7,16 @@
 //! Counting Leader beeps last one source frame at each second mark. Use exact audio sample
 //! positions and the rational source frame rate for the gate, without rounded timestamp boundaries.
 
-use std::f32::consts::{PI, TAU};
+#[cfg(any(test, feature = "test-fixtures"))]
+use std::f32::consts::PI;
+use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use filmcraft_color::ColorInfo;
 use filmcraft_frame::{AudioBuffer, VideoFrame};
-use filmcraft_time::{FrameRate, TICKS_PER_SECOND, Tick};
+#[cfg(any(test, feature = "test-fixtures"))]
+use filmcraft_time::TICKS_PER_SECOND;
+use filmcraft_time::{FrameRate, Tick};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +27,7 @@ use crate::{AudioStreamInfo, FrameCache, FrameRequest, MediaError, MediaInfo, Me
 /// working-set budget before allocating it.
 const MAX_GENERATOR_PIXELS: u64 = 1 << 25;
 
+#[cfg(any(test, feature = "test-fixtures"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DemoScene {
     Aurora,
@@ -33,6 +38,7 @@ pub enum DemoScene {
     Forest,
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 impl DemoScene {
     pub const ALL: [DemoScene; 6] = [DemoScene::OceanSunset, DemoScene::Aurora, DemoScene::CityNight, DemoScene::Dunes, DemoScene::Forest, DemoScene::Plasma];
     pub fn file_name(self) -> &'static str {
@@ -56,6 +62,7 @@ pub enum Generator {
     BlackVideo,
     TransparentVideo,
     CountingLeader,
+    #[cfg(any(test, feature = "test-fixtures"))]
     Demo(DemoScene),
     /// Pure audio tone (Hz, dBFS).
     Tone {
@@ -72,12 +79,18 @@ impl Generator {
             Generator::BlackVideo => "Black Video".into(),
             Generator::TransparentVideo => "Transparent Video".into(),
             Generator::CountingLeader => "Universal Counting Leader".into(),
+            #[cfg(any(test, feature = "test-fixtures"))]
             Generator::Demo(d) => d.file_name().into(),
             Generator::Tone { hz, .. } => format!("Tone {hz} Hz"),
         }
     }
     fn has_audio(&self) -> bool {
-        matches!(self, Generator::BarsAndTone | Generator::CountingLeader | Generator::Demo(_) | Generator::Tone { .. })
+        match self {
+            Generator::BarsAndTone | Generator::CountingLeader | Generator::Tone { .. } => true,
+            #[cfg(any(test, feature = "test-fixtures"))]
+            Generator::Demo(_) => true,
+            _ => false,
+        }
     }
     fn has_video(&self) -> bool {
         !matches!(self, Generator::Tone { .. })
@@ -99,6 +112,7 @@ impl GeneratorSource {
             frame_rate: rate,
             par: (1, 1),
             codec: match &generator {
+                #[cfg(any(test, feature = "test-fixtures"))]
                 Generator::Demo(_) => "H.264 (synthetic)".into(),
                 _ => "Synthetic".into(),
             },
@@ -113,11 +127,17 @@ impl GeneratorSource {
             generator.has_audio().then(|| AudioStreamInfo { sample_rate: 48_000, channels: 2, codec: "PCM (synthetic)".into(), bits_per_sample: Some(32) });
         let info = MediaInfo {
             name: generator.label(),
+            #[cfg(any(test, feature = "test-fixtures"))]
             kind: if matches!(generator, Generator::Demo(_)) { MediaKind::Movie } else { MediaKind::Synthetic },
+            #[cfg(not(any(test, feature = "test-fixtures")))]
+            kind: MediaKind::Synthetic,
             duration,
             video,
             audio_streams: audio.into_iter().collect(),
+            #[cfg(any(test, feature = "test-fixtures"))]
             container: if matches!(generator, Generator::Demo(_)) { "Synthetic MPEG-4".into() } else { "Synthetic".into() },
+            #[cfg(not(any(test, feature = "test-fixtures")))]
+            container: "Synthetic".into(),
             start_timecode: None,
             file_size: None,
         };
@@ -130,6 +150,7 @@ impl GeneratorSource {
     }
 
     /// The default demo clip for a scene (1080p, 23.976, 12–20 s).
+    #[cfg(any(test, feature = "test-fixtures"))]
     pub fn demo(scene: DemoScene) -> Self {
         let secs = match scene {
             DemoScene::OceanSunset => 18,
@@ -198,6 +219,7 @@ fn osc(hz: f64, t: f64) -> f32 {
 
 /// Band-limited noise: random values `rate` times a second, joined by a smooth curve, so it
 /// rustles instead of hissing like per-sample white noise (#1265).
+#[cfg(any(test, feature = "test-fixtures"))]
 fn soft_noise(t: f64, rate: f64) -> f32 {
     let x = t * rate;
     let i = x.floor();
@@ -206,6 +228,7 @@ fn soft_noise(t: f64, rate: f64) -> f32 {
     a + (b - a) * f * f * (3.0 - 2.0 * f)
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn hash(n: i64) -> f32 {
     let mut x = n as u64 ^ 0x9E37_79B9_7F4A_7C15;
     x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -231,11 +254,13 @@ fn audio_sample(g: &Generator, t: f64, n: i64, sample_rate: u32, frame_rate: Fra
             let s = if in_frame { osc(1000.0, t) * db(-20.0) } else { 0.0 };
             (s, s)
         }
+        #[cfg(any(test, feature = "test-fixtures"))]
         Generator::Demo(scene) => demo_audio(*scene, t),
         _ => (0.0, 0.0),
     }
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn demo_audio(scene: DemoScene, t: f64) -> (f32, f32) {
     // A slow pad: chord tones with gentle detune + scene texture.
     let chord: &[f32] = match scene {
@@ -274,15 +299,18 @@ fn demo_audio(scene: DemoScene, t: f64) -> (f32, f32) {
     (l * g + noise + beat, r * g + noise * 0.9 + beat)
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn vnoise(x: f32, y: f32) -> f32 {
     let (xi, yi) = (x.floor(), y.floor());
     let (xf, yf) = (x - xi, y - yi);
@@ -296,6 +324,7 @@ fn vnoise(x: f32, y: f32) -> f32 {
     (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn fbm(x: f32, y: f32, oct: u32) -> f32 {
     let mut s = 0.0;
     let mut a = 0.5;
@@ -333,6 +362,7 @@ pub fn render(g: &Generator, w: u32, h: u32, t: f32, frame: i64, rate: FrameRate
         Generator::BlackVideo => px.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.copy_from_slice(&[0, 0, 0, 255])),
         Generator::TransparentVideo | Generator::Tone { .. } => {}
         Generator::CountingLeader => leader(&mut px, wu, hu, t, frame, rate),
+        #[cfg(any(test, feature = "test-fixtures"))]
         Generator::Demo(scene) => {
             let scene = *scene;
             px.par_chunks_mut(wu * 4).enumerate().for_each(|(y, row)| {
@@ -438,6 +468,7 @@ fn leader(px: &mut [u8], w: usize, h: usize, t: f32, _frame: i64, _rate: FrameRa
     draw_text(&mut Canvas { buf: px, width: w, height: h }, (w as i32 - tw) / 2, (h as i32 - dh) / 2, dh, &s, [20, 20, 20, 255]);
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn demo_pixel(scene: DemoScene, u: f32, v: f32, aspect: f32, t: f32) -> [f32; 3] {
     match scene {
         DemoScene::OceanSunset => {

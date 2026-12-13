@@ -3,16 +3,19 @@
 
 use std::sync::Arc;
 
+use filmcraft_media::MediaSource;
 use filmcraft_media::generators::GeneratorSource;
-use filmcraft_media::{DemoScene, Generator, MediaSource};
-use filmcraft_project::{
-    BinId, ItemId, ItemKind, Label, Marker, MarkerId, MarkerKind, MediaClip, MediaRef, ParamValue, Project, SequenceSettings, TrackKind, Transition,
-    TransitionId, find_effect, resolve_auto_points,
-};
+#[cfg(any(test, feature = "test-fixtures"))]
+use filmcraft_media::{DemoScene, Generator};
+use filmcraft_project::{BinId, ItemId, ItemKind, Label, MediaClip, MediaRef, Project};
+#[cfg(any(test, feature = "test-fixtures"))]
+use filmcraft_project::{Marker, MarkerId, MarkerKind, ParamValue, SequenceSettings, TrackKind, Transition, TransitionId, find_effect, resolve_auto_points};
+#[cfg(any(test, feature = "test-fixtures"))]
 use filmcraft_time::{FrameRate, TICKS_PER_SECOND, Tick, TimeRange};
 
 use crate::MediaPool;
 
+#[cfg(any(test, feature = "test-fixtures"))]
 /// Set the value of effect parameter `name` when the effect has it.
 fn set_param(params: &mut std::collections::BTreeMap<String, filmcraft_project::Param>, name: &str, value: ParamValue) {
     if let Some(p) = params.get_mut(name) {
@@ -36,7 +39,9 @@ pub fn add_generator(p: &mut Project, pool: &MediaPool, src: GeneratorSource, na
         markers: vec![],
         offline: false,
         proxy: None,
+        proxy_made_from: None,
         identity: None,
+        last_read: None,
     };
     let key = crate::media_pool::media_key(&clip);
     let id = p.add_item(name, label, ItemKind::Media(Box::new(clip)), bin);
@@ -44,6 +49,7 @@ pub fn add_generator(p: &mut Project, pool: &MediaPool, src: GeneratorSource, na
     id
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 /// Build the demo project. Returns (project, main sequence).
 pub fn demo_project(pool: &MediaPool) -> (Project, ItemId) {
     build_demo(pool).unwrap_or_else(|| {
@@ -54,6 +60,7 @@ pub fn demo_project(pool: &MediaPool) -> (Project, ItemId) {
     })
 }
 
+#[cfg(any(test, feature = "test-fixtures"))]
 fn build_demo(pool: &MediaPool) -> Option<(Project, ItemId)> {
     let mut p = Project::new("FilmCraft – Demo Project");
     let footage = p.add_bin("Footage", None);

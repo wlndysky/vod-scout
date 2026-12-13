@@ -20,4 +20,5 @@ url = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+filmcraft-media = { workspace = true, features = ["test-fixtures"] }
 proptest = { workspace = true }

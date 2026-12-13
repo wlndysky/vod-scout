@@ -20,7 +20,7 @@ filmcraft-color = { workspace = true }
 filmcraft-frame = { workspace = true }
 filmcraft-time = { workspace = true }
 filmcraft-geom = { workspace = true }
-filmcraft-media = { workspace = true }
+filmcraft-media = { workspace = true, features = ["test-fixtures"] }
 filmcraft-project = { workspace = true }
 filmcraft-render = { workspace = true }
 filmcraft-gpu = { workspace = true }

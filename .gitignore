@@ -7,14 +7,7 @@ dist/
 __pycache__/
 *.pyc
 *.log
-# Local design notes; the published repository carries core code only.
-/dev-docs/
-/claude-docs/
-/plan/
-# Local recordings and archives are never committed.
 /*.zip
-# Local scratch: test media, screenshots, reference material, model links, audit notes.
 /.artifacts/
-# Leftover build output of the removed legacy app (see tag legacy-react-tauri).
-/src-tauri/
 /native/filmcraft/target/
+/vod/.build/

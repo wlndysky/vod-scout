@@ -1,4 +1,4 @@
-# Publish a release from a tag (doc 15, the release rules):
+# Publish a release from a tag:
 #   build on a GitHub machine, remap every build path, keep no debug info,
 #   scan the executable for machine-specific strings, attach SHA256SUMS.txt.
 # Any failing step stops the job, so no release appears.
@@ -34,11 +34,18 @@ jobs:
       - name: Use the pinned toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.95.0
+          toolchain: 1.98.0
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native/filmcraft -> target
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Prepare the Craft UI patch
+        run: python vod/prepare-craft-ui.py
 
       - name: The tag names the version in Cargo.toml
         run: |
@@ -51,7 +58,7 @@ jobs:
       - name: Build the release executable
         working-directory: native/filmcraft
         run: |
-          # Rewrite every build path to a fixed virtual one and leave no PDB path behind (doc 15 §3):
+          # Rewrite every build path to a fixed virtual one and leave no PDB path behind:
           # the repository, the cargo home (registry and git checkouts) and the rustc sysroot.
           $repo = (Resolve-Path (Join-Path $PWD '..\..')).Path
           $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
@@ -74,10 +81,13 @@ jobs:
           RELEASE_SCAN_IDENTITIES: ${{ secrets.RELEASE_SCAN_IDENTITIES }}
         run: |
           if (-not $env:RELEASE_SCAN_IDENTITIES) {
-            throw "RELEASE_SCAN_IDENTITIES is not set; the scan would not look for the developer's names (doc 15 §4)"
+            throw "RELEASE_SCAN_IDENTITIES is required"
           }
           $extra = $env:RELEASE_SCAN_IDENTITIES.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+          if (-not $extra) { throw 'No scan identities configured' }
           ./scripts/scan-release.ps1 -Path native/filmcraft/target/release/vod-scout.exe -ExtraPatterns $extra
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/check-runtime.py native/filmcraft/target/release/vod-scout.exe
 
       - name: Stage the assets and write their SHA-256
         run: |
@@ -86,20 +96,15 @@ jobs:
           $hash = (Get-FileHash dist/vod-scout.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  vod-scout.exe" | Out-File -FilePath dist/SHA256SUMS.txt -Encoding ascii
           $version = "${{ github.event.inputs.tag || github.ref_name }}".TrimStart('v')
-          # The release needs a written description of what changed and how to use it; a bare
-          # checksum is not a release note (doc 15 §5).
           $notes = "release-notes/v$version.md"
           if (-not (Test-Path -LiteralPath $notes)) {
-            throw "$notes is missing; write the release notes before tagging (doc 15 §5)"
+            throw "$notes is missing; write the release notes before tagging"
           }
           @(
             (Get-Content -LiteralPath $notes -Raw).TrimEnd(),
             '',
-            '---',
-            '',
-            '## 下载与校验',
-            '',
-            '下载 `vod-scout.exe`，双击运行，无需安装。',
+            '<details>',
+            '<summary>核对下载文件（SHA-256）</summary>',
             '',
             '| 文件 | SHA-256 |',
             '| --- | --- |',
@@ -111,14 +116,19 @@ jobs:
             'Get-FileHash .\vod-scout.exe -Algorithm SHA256',
             '```',
             '',
-            '算出的值应与上表一致。'
+            '算出的值应与上表一致。',
+            '',
+            '</details>'
           ) | Out-File -FilePath dist/RELEASE-NOTES.md -Encoding utf8
           Get-Content dist/SHA256SUMS.txt
 
-      - name: Publish the release
+      - name: Stage the release for download verification
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          draft: true
+          name: VOD Scout ${{ github.event.inputs.tag || github.ref_name }} · 团播字幕分轨
+          fail_on_unmatched_files: true
           body_path: dist/RELEASE-NOTES.md
           files: |
             dist/vod-scout.exe

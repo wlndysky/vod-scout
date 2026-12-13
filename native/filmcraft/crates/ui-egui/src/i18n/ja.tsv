@@ -1,3 +1,4 @@
+@id	language.name	日本語
 # Japanese (ja) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation. It covers the
 # whole interface (the same entries as `es.tsv`); a string without an entry is shown in English.
 #
@@ -111,8 +112,6 @@
 	Delete Render Files In to Out	イン点からアウト点までのレンダリングファイルを削除
 	Delete Tracks…	トラックを削除…
 	Delete Transcript	文字起こしを削除
-	Demo Footage	デモ素材
-	Demo Project	デモプロジェクト
 	Deselect All	すべての選択を解除
 	Detach Proxies	プロキシの関連付けを解除
 	Display Mode	表示モード
@@ -465,10 +464,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	プロジェクトにメディアを追加します。ウィンドウ内の任意の場所にファイルまたはフォルダーをドロップするか、下のソースを選択してください。
 	Browse files…	ファイルを参照…
 	Movies, audio and stills from disk	ディスク上のムービー、オーディオ、静止画
-	Demo footage	デモ素材
-	Six procedural 1080p clips with sound	サウンド付きの 1080p クリップ 6 本 (プロシージャル生成)
-	Demo project	デモプロジェクト
-	A cut sequence with transitions, effects and music	トランジション、エフェクト、音楽を含む編集済みのシーケンス
 	Bars and Tone	カラーバーとトーン
 	SMPTE HD bars with 1 kHz reference tone	1 kHz 基準トーン付きの SMPTE HD カラーバー
 	Community	コミュニティ
@@ -588,6 +583,7 @@
 	Create a caption track or import a caption file.	キャプショントラックを作成するか、キャプションファイルを読み込んでください。
 	Create new caption track	新規キャプショントラックを作成
 	Import captions file…	キャプションファイルを読み込み…
+	Import Captions…	キャプションファイルを読み込み…
 	New {format} track	新規 {format} トラック
 	Add caption at playhead	再生ヘッドの位置にキャプションを追加
 	Split caption at playhead	再生ヘッドの位置でキャプションを分割
@@ -736,6 +732,7 @@
 	Camera Angle Metadata	カメラアングルのメタデータ
 	Move source clips to Processed Clips bin	ソースクリップを「Processed Clips」ビンに移動
 	Synchronized {n} clip group(s)	{n} 個のクリップグループを同期しました
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} 個のクリップグループを同期しました。オーディオが一致しなかったため、{skipped} 個のクリップは移動しませんでした。
 	Merged clip created	結合クリップを作成しました
 	Multi-camera source sequence with {n} camera(s)	マルチカメラソースシーケンス (カメラ {n} 台)
 	No multi-camera clip at the playhead	再生ヘッドの位置にマルチカメラクリップがありません
@@ -1242,7 +1239,6 @@
 	Delete Arrangement	配置を削除
 	Drop media here to create sequence.	ここにメディアをドロップすると、シーケンスを作成します。
 	Double-click a sequence in the Project panel to open it here.	プロジェクトパネルでシーケンスをダブルクリックすると、ここで開きます。
-	Open Demo Project	デモプロジェクトを開く
 	Insert and overwrite sequences as nests or individual clips	シーケンスをネストまたは個別のクリップとして挿入・上書き
 	Snap in Timeline (S)	タイムラインでスナップ (S)
 	Caption track options	キャプショントラックのオプション
@@ -3794,3 +3790,9 @@
 	Toggle Color Grading Section	カラーグレーディングのセクションを切り替え
 	Color Grading Section	カラーグレーディングのセクション
 	Read Video Scopes	ビデオスコープを読み取る
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p フルHD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080、VBR 1パス、目標 14 Mbps、AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160、VBR 1パス、目標 35 Mbps、AAC 320 kbps

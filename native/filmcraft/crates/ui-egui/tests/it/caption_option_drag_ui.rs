@@ -1,5 +1,5 @@
-//! Option-drag of a caption in the Timeline leaves it where it was and drops a copy where it is
-//! released, as with clips. The real `FilmcraftApp` under `egui_kittest` with the demo project.
+//! Caption body drags in the real FilmCraft Timeline under `egui_kittest`: same-row moves and
+//! Option-copies, and moves to another row without a time change.
 
 use crate::support::{Drive, Launch, driver};
 use egui::{Modifiers, Pos2, Rect, pos2};
@@ -63,5 +63,8 @@ fn option_drag_copies_a_caption() {
     // without Option it moves
     let r = d.rect(&format!("timeline.caption.{id}")).expect("caption block");
     d.drag_with(r.center(), r.center() - egui::vec2(r.width() * 0.5, 0.0), 20, Modifiers::NONE);
-    assert_eq!(d.captions().len(), 2, "a plain drag does not copy");
+    let after = d.captions();
+    assert_eq!(after.len(), 2, "a plain drag does not copy");
+    assert!(after[0].0 < caps[0].0, "a plain drag can still move the caption on its row");
+    assert_eq!(after[1], caps[1], "the copy remains at its own time");
 }

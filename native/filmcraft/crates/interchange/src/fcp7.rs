@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 
 use filmcraft_geom::Vec2;
-use filmcraft_media::{DemoScene, Generator, MediaKind};
+use filmcraft_media::{Generator, MediaKind};
 use filmcraft_project::{
     BinId, ClipId, EffectInstance, Interpolation, ItemId, ItemKind, Keyframe, Label, Marker, MarkerId, MarkerKind, Param, ParamValue, Project, Sequence,
     TrackItem, TrackKind, Transition, TransitionAlign, TransitionId, effect::find_effect_by_name, find_effect,
@@ -81,10 +81,7 @@ fn generator_from(name: &str, id: &str, report: &mut Report) -> Generator {
         "transparent video" => Generator::TransparentVideo,
         "counting leader" | "universal counting leader" => Generator::CountingLeader,
         n if n.starts_with("bars and tone") => Generator::BarsAndTone,
-        n => {
-            if let Some(d) = DemoScene::ALL.iter().find(|d| d.file_name().eq_ignore_ascii_case(n)) {
-                return Generator::Demo(*d);
-            }
+        _ => {
             report.warn(format!("generator \"{name}\" is not supported; imported as Black Video"));
             Generator::BlackVideo
         }

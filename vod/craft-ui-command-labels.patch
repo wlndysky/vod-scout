@@ -1,0 +1,99 @@
+diff --git a/crates/ui-contract/src/runtime/commands/board.rs b/crates/ui-contract/src/runtime/commands/board.rs
+index d734ddd7d8dcd13af49eb3354d75bf580d107ed9..0b2d12a5a0a8d59a2642cd1eddbe7abff076f332 100644
+--- a/crates/ui-contract/src/runtime/commands/board.rs
++++ b/crates/ui-contract/src/runtime/commands/board.rs
+@@ -139,6 +139,9 @@ struct HoldWait {
+ #[derive(Default)]
+ pub(crate) struct Board {
+     registry: Arc<registry::Registry>,
++    /// Translated labels of linked commands, rebuilt only when the host changes language or catalog.
++    label_host: Option<u64>,
++    localized_labels: HashMap<String, Arc<str>>,
+     /// The commands the app defines at run time, from this frame's input.
+     app: Option<AppCatalog>,
+     keymap: Option<KeymapCache>,
+@@ -229,6 +232,29 @@ pub(crate) struct Board {
+     story_sequence: u64,
+ }
+ 
++impl Board {
++    fn set_label_host(&mut self, host: Option<&craft_host::Host>) {
++        let label_host = host.map(craft_host::Host::generation);
++        if self.label_host == label_host {
++            return;
++        }
++        self.label_host = label_host;
++        self.localized_labels.clear();
++        if let Some(host) = host
++            && let Some(i18n) = host.i18n()
++        {
++            let lang = host.lang();
++            for def in self.registry.defs() {
++                let label = i18n.tid(lang, &def.command.id, &def.label);
++                if label != def.label {
++                    self.localized_labels.insert(def.command.id.clone(), Arc::from(label));
++                }
++            }
++        }
++        self.gens.shared += 1;
++    }
++}
++
+ /// Whether a resolution finds the same state under `a` and `b`: no state is the default one.
+ fn same_state(a: Option<&CommandState>, b: Option<&CommandState>) -> bool {
+     a.cloned().unwrap_or_default() == b.cloned().unwrap_or_default()
+@@ -866,11 +892,17 @@ impl Board {
+             && live
+             && flags.enabled
+             && matches!(reach, Reach::Chain(chain) if !chain.ids().any(|at| self.is_modal_root(at)));
++
+         let chord = self.keymap.as_ref().and_then(|cache| cache.keymap.shown_chord(command));
+         let chord_text = chord.and_then(|chord| self.keymap.as_ref()?.shown_text.get(&chord).cloned());
++        let catalog_label = def.map(|def| Arc::from(def.label.as_str()));
+         let resolved = ResolvedCommand {
+-            label: shown.and_then(|s| s.title_ref().cloned()).unwrap_or_else(|| Arc::from(def.map_or(command.id.as_str(), |def| def.label.as_str()))),
+-            catalog_label: def.map(|def| Arc::from(def.label.as_str())),
++            label: shown
++                .and_then(|s| s.title_ref().cloned())
++                .or_else(|| self.localized_labels.get(command.id.as_str()).cloned())
++                .or_else(|| catalog_label.clone())
++                .unwrap_or_else(|| Arc::from(command.id.as_str())),
++            catalog_label,
+             icon: shown.and_then(|s| s.icon_ref().cloned()).or_else(|| def.and_then(|def| def.icon.clone())),
+             chord,
+             chord_text,
+@@ -1189,11 +1221,12 @@ fn platform(ctx: &Context) -> Platform {
+ /// when their revision moved, the gate and the catalog are this frame's, and the keymap follows the user's overrides
+ /// and the catalog's generation. The readers of an input that changed run from `begin`, which resolves again what each
+ /// was shown.
+-pub(crate) fn set_input(ctx: &Context, input: &CommandInput) {
++pub(crate) fn set_input(ctx: &Context, input: &CommandInput, host: Option<&craft_host::Host>) {
+     let platform = platform(ctx);
+     let generation = input.catalog.as_ref().map(AppCatalog::generation);
+     let holds = input.holds.is_some();
+     let shadowed = with(ctx, |board| {
++        board.set_label_host(host);
+         if board.modal_published_last.iter().any(|key| !board.modal_published.contains(key)) {
+             board.gens.shared += 1;
+         }
+diff --git a/crates/ui-contract/src/runtime/frame.rs b/crates/ui-contract/src/runtime/frame.rs
+index e5861eb8e2e3b513f57dd3dde533359e3f109b54..d03fd957b66adb1dad2cf3f8c8c5148b6e4bfa1d 100644
+--- a/crates/ui-contract/src/runtime/frame.rs
++++ b/crates/ui-contract/src/runtime/frame.rs
+@@ -449,6 +449,7 @@ pub(crate) fn register_begin_hook(ctx: &Context, key: TypeId, hook: fn(&Context)
+ pub fn set_input(ctx: &Context, input: FrameInput) {
+     let scale = input.root.scale;
+     let commands = input.commands.clone();
++    let host = input.host.clone();
+     let root_passes = pass::pass_nr(ctx, ViewportId::ROOT);
+     let hooks_ran = pass_state::with::<FrameState, _>(ctx, |state| {
+         debug_assert!(state.passes_open == 0, "set_input was called during a pass");
+@@ -464,7 +465,7 @@ pub fn set_input(ctx: &Context, input: FrameInput) {
+         state.input_pass = Some(root_passes);
+         ran
+     });
+-    commands::set_input(ctx, &commands);
++    commands::set_input(ctx, &commands, host.as_deref());
+     clipboard::begin_frame(ctx);
+     windows::set_input(ctx);
+     debug_assert!(hooks_ran, "the runtime plugin's hooks did not run for the previous pass: drive frames with `Context::run_ui` or `run_pass`");

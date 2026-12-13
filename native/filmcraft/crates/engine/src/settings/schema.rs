@@ -84,11 +84,22 @@ pub enum Row {
     Custom(&'static str),
 }
 
+/// How a settings page lays out its groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Columns {
+    /// One under another.
+    Stacked,
+    /// Side by side in two columns where the page has the room (Labels: its colours beside its defaults and presets).
+    Two,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Category {
     /// Category id: first segment of its keys, `app.settings.<id>` command, `settings.category.<id>`.
     pub id: &'static str,
     pub title: &'static str,
+    /// How the page lays out its groups.
+    pub columns: Columns,
     pub rows: &'static [Row],
 }
 
@@ -183,6 +194,9 @@ const FRAME_COUNT: &[(&str, &str)] = &[("startAt0", "Start at 0"), ("startAt1", 
 
 const SCALING: &[(&str, &str)] = &[("none", "None"), ("scaleToFrameSize", "Scale to frame size"), ("setToFrameSize", "Set to frame size")];
 
+/// Settings ▸ Media ▸ Find media ([`crate::doc_path::FindMedia`]).
+const FIND_MEDIA: &[(&str, &str)] = &[("relativeFirst", "Relative to the project first"), ("savedLocationFirst", "At its saved location first")];
+
 const ANALYSIS_CACHE: &[(&str, &str)] = &[("mediaCache", "In the Media Cache"), ("project", "In the project")];
 
 const TRANSCRIBE_SCOPE: &[(&str, &str)] =
@@ -211,10 +225,17 @@ pub fn category(id: &str) -> Option<&'static Category> {
     CATEGORIES.iter().find(|c| c.id == id)
 }
 
+/// Shared language settings shown with both native transcription and VOD speech recognition.
+pub const VOD_SPEECH: &[Row] = &[
+    b("mediaAnalysis.languageAutoDetect", "Enable language auto-detection", true),
+    f("mediaAnalysis.defaultLanguage", "Default language", Kind::Choice(LANGUAGES), true),
+];
+
 pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "general",
         title: "General",
+        columns: Columns::Stacked,
         rows: &[
             f(
                 "general.interfaceLanguage",
@@ -223,7 +244,7 @@ pub(super) static CATEGORIES: &[Category] = &[
                     ("system", "System Language"),
                     ("en", "English"),
                     // Alphabetical by the language's own name after English; Cyrillic, then
-                    // CJK names follow the Latin ones. Edit ▸ Language lists them the same way.
+                    // Devanagari, then CJK names follow the Latin ones. Edit ▸ Language lists them the same way.
                     ("id", "Bahasa Indonesia"),
                     ("bs", "Bosanski"),
                     ("cs", "Čeština"),
@@ -237,6 +258,7 @@ pub(super) static CATEGORIES: &[Category] = &[
                     ("tr", "Türkçe"),
                     ("ru", "Русский"),
                     ("uk", "Українська"),
+                    ("hi", "हिन्दी"),
                     ("ja", "日本語"),
                     ("zh-cn", "简体中文"),
                     ("ko", "한국어"),
@@ -273,10 +295,11 @@ pub(super) static CATEGORIES: &[Category] = &[
     // VOD addition: AI services, subtitle recognition and the environment check, drawn by the
     // dialog. The language and speech model it shows are the Media Analysis keys; the services are
     // `vodProviders`, saved through `vod_provider` so keys never pass through `prefs.set`.
-    Category { id: "vod", title: "Recording Review", rows: &[Row::Custom("vodServices"), Row::Custom("vodSpeech"), Row::Custom("vodEnvironment")] },
+    Category { id: "vod", title: "Recording Review", columns: Columns::Stacked, rows: &[Row::Custom("vod")] },
     Category {
         id: "folders",
         title: "Default Folders",
+        columns: Columns::Stacked,
         rows: &[
             Row::Note("Empty uses the folder next to the running VOD executable. Existing folders and files are never moved."),
             f("folders.projects", "Projects", Kind::Path, true),
@@ -287,6 +310,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "appearance",
         title: "Appearance",
+        columns: Columns::Stacked,
         rows: &[
             // Drawn by the dialog as the Appearance Mode selector above the light and dark theme
             // cards; the fields below keep their keys, validation and `prefs.schema` entries.
@@ -304,6 +328,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "audio",
         title: "Audio",
+        columns: Columns::Stacked,
         rows: &[
             f("audio.automatchTime", "Automatch Time", float(0.0, 30.0, 3, "seconds"), true),
             f("audio.mixdownType", "5.1 Mixdown Type", Kind::Choice(MIXDOWN), true),
@@ -331,6 +356,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "audioHardware",
         title: "Audio Hardware",
+        columns: Columns::Stacked,
         rows: &[
             f("audioHardware.deviceClass", "Device Class", Kind::Device(DeviceList::Hosts), true),
             f("audioHardware.defaultInput", "Default Input", Kind::Device(DeviceList::Inputs), false),
@@ -351,6 +377,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "autoSave",
         title: "Auto Save",
+        columns: Columns::Stacked,
         rows: &[
             Row::Group(
                 "Local Projects",
@@ -377,6 +404,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "color",
         title: "Color",
+        columns: Columns::Stacked,
         rows: &[
             Row::Group(
                 "Display Color Settings",
@@ -392,6 +420,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "graphics",
         title: "Graphics",
+        columns: Columns::Stacked,
         rows: &[
             Row::Group(
                 "Text",
@@ -430,8 +459,9 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "labels",
         title: "Labels",
+        columns: Columns::Two,
         rows: &[
-            Row::Custom("labelColors"),
+            Row::Group("Label Colors", &[Row::Custom("labelColors")]),
             Row::Group(
                 "Label Defaults",
                 &[
@@ -445,12 +475,13 @@ pub(super) static CATEGORIES: &[Category] = &[
                     f("labels.defaults.captions", "Captions", Kind::Label, false),
                 ],
             ),
-            Row::Custom("labelPresets"),
+            Row::Group("Label Color Presets", &[Row::Custom("labelPresets")]),
         ],
     },
     Category {
         id: "media",
         title: "Media",
+        columns: Columns::Stacked,
         rows: &[
             f("media.indeterminateTimebase", "Indeterminate Media Timebase", Kind::Choice(TIMEBASE), true),
             f("media.timecode", "Timecode", Kind::Choice(TIMECODE), false),
@@ -466,6 +497,7 @@ pub(super) static CATEGORIES: &[Category] = &[
             b("media.createFolderForImportedProjects", "Create folder for imported projects", false),
             b("media.autoHideDependentClips", "Automatically Hide Dependent Clips", false),
             b("media.importImageSequences", "Import numbered stills as image sequences", false),
+            f("media.findMedia", "Find media", Kind::Choice(FIND_MEDIA), true),
             Row::Group(
                 "Growing Files",
                 &[
@@ -481,8 +513,9 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "mediaAnalysis",
         title: "Media Analysis & Transcription",
+        columns: Columns::Stacked,
         rows: &[
-            f("mediaAnalysis.cacheResults", "Cache analysis results for re-use", Kind::Choice(ANALYSIS_CACHE), false),
+            f("mediaAnalysis.cacheResults", "Cache analysis results for re-use", Kind::Choice(ANALYSIS_CACHE), true),
             Row::Note(
                 "Media analysis and transcriptions will be cached in the Media Cache folder. Reanalysis won't be required if the media is imported into another project on this computer.",
             ),
@@ -493,9 +526,10 @@ pub(super) static CATEGORIES: &[Category] = &[
                     b("mediaAnalysis.autoTranscribe", "Automatically transcribe clips", true),
                     sub("mediaAnalysis.autoTranscribeScope", "Transcription preferences", Kind::Choice(TRANSCRIBE_SCOPE), "mediaAnalysis.autoTranscribe", true),
                     f("mediaAnalysis.speakerLabeling", "Speaker Labeling", Kind::Choice(SPEAKERS), true),
-                    b("mediaAnalysis.languageAutoDetect", "Enable language auto-detection", true),
-                    f("mediaAnalysis.defaultLanguage", "Default language", Kind::Choice(LANGUAGES), true),
+                    VOD_SPEECH[0],
+                    VOD_SPEECH[1],
                     f("mediaAnalysis.whisperModel", "Speech model", Kind::Choice(MODELS), true),
+                    Row::Custom("speechModelInfo"),
                 ],
             ),
         ],
@@ -503,6 +537,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "mediaCache",
         title: "Media Cache",
+        columns: Columns::Stacked,
         rows: &[
             Row::Group(
                 "Media Cache Files",
@@ -530,6 +565,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "memory",
         title: "Memory",
+        columns: Columns::Stacked,
         rows: &[
             Row::Custom("memoryInfo"),
             f("memory.ramReservedGb", "RAM reserved for other applications", int(1.0, 1024.0, "GB"), false),
@@ -539,6 +575,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "playback",
         title: "Playback",
+        columns: Columns::Stacked,
         rows: &[
             f("playback.prerollSeconds", "Preroll", float(0.0, 60.0, 0, "seconds"), true),
             f("playback.startWaitSeconds", "Wait for playback frames", float(0.1, 2.0, 1, "seconds"), true),
@@ -558,6 +595,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "plugins",
         title: "Plugins",
+        columns: Columns::Stacked,
         rows: &[
             Row::Group("Plugins", &[b("plugins.developerMode", "Enable developer mode", false)]),
             Row::Note("No plugins are installed. Changes will take effect the next time you start FilmCraft."),
@@ -566,6 +604,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "timeline",
         title: "Timeline",
+        columns: Columns::Stacked,
         rows: &[
             f("timeline.videoTransitionDuration", "Video Transition Default Duration", Kind::Duration { unit_key: "timeline.videoTransitionUnit" }, true),
             f("timeline.audioTransitionDuration", "Audio Transition Default Duration", Kind::Duration { unit_key: "timeline.audioTransitionUnit" }, true),
@@ -597,6 +636,7 @@ pub(super) static CATEGORIES: &[Category] = &[
     Category {
         id: "trim",
         title: "Trim",
+        columns: Columns::Stacked,
         rows: &[
             f("trim.largeTrimOffset", "Large Trim Offset", int(1.0, 1000.0, "frames"), true),
             f("trim.largeTrimOffsetAudio", "", int(1.0, 100_000.0, "Audio Time Units"), false),
@@ -608,6 +648,8 @@ pub(super) static CATEGORIES: &[Category] = &[
             b("trim.dynamicRippleUpdates", "Update timeline dynamically during ripple edits.", false),
         ],
     },
+    // The agent settings (`integrations.*`): drawn whole by the shared Agents page, set only there.
+    Category { id: "integrations", title: "AI Integrations", rows: &[Row::Custom("agents")], columns: Columns::Stacked },
 ];
 
 /// Every field of every category (groups flattened), in dialog order.
@@ -727,7 +769,7 @@ pub fn sanitize(v: &mut Value, defaults: &Value) {
     }
 }
 
-/// Upgrade an older preferences file (`version` missing = v1) to [`PREFS_VERSION`].
+/// Upgrade an older preferences file (`version` missing = v1) to `PREFS_VERSION`.
 pub fn migrate(v: &mut Value) {
     let Some(m) = v.as_object_mut() else { return };
     let ver = m.get("version").and_then(Value::as_u64).unwrap_or(1);
@@ -762,7 +804,7 @@ impl crate::autosave::Preferences {
     pub fn category_value(&self, id: &str) -> Option<Value> {
         self.to_value().get(id).cloned()
     }
-    /// Reset one category to its defaults (`recentProjects` survives a General reset).
+    /// Reset one category to its defaults (`recentProjects` and `newProjectFolder` survive a General reset).
     pub fn reset_category(&mut self, id: &str) -> std::result::Result<(), String> {
         if category(id).is_none() {
             return Err(format!("unknown settings category `{id}`"));
@@ -784,10 +826,10 @@ impl crate::autosave::Preferences {
         }
         let mut v = self.to_value();
         let d = Self::default().to_value();
-        let keep = self.general.recent_projects.clone();
+        let (recent, folder) = (self.general.recent_projects.clone(), self.general.new_project_folder.clone());
         v[id] = d[id].clone();
         *self = serde_json::from_value(v).map_err(|e| e.to_string())?;
-        self.general.recent_projects = keep;
+        (self.general.recent_projects, self.general.new_project_folder) = (recent, folder);
         Ok(())
     }
     /// Remember a project as the most recent one.

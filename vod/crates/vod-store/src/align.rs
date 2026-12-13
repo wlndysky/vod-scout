@@ -140,6 +140,12 @@ pub fn align(conn: &mut Connection) -> rusqlite::Result<Aligned> {
         }
     }
     align_indexes(&reference, &tx)?;
+    // Older builds could leave an unfinished transcript in use. Preserve its resume data.
+    tx.execute(
+        "UPDATE recordings SET current_transcript_id = (SELECT max(id) FROM transcripts WHERE recording_id = recordings.id AND complete = 1)
+         WHERE current_transcript_id IN (SELECT id FROM transcripts WHERE complete = 0)",
+        [],
+    )?;
     tx.commit()?;
     conn.pragma_update(None, "legacy_alter_table", false)?;
     conn.pragma_update(None, "foreign_keys", true)?;

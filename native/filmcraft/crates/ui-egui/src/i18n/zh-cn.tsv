@@ -1,8 +1,9 @@
+@id	language.name	简体中文
 # Chinese (zh-CN) catalog. Columns, separated by a TAB:  context <TAB> source <TAB> translation
 #
-#   context  空          普通界面字符串；`source` 是代码中的英文文本（`tl!("…")`、`i18n::t` 翻译的
+#   context  空          普通界面字符串；`source` 是代码中的英文文本（`tl!("…")`、`I18N.t` 翻译的
 #                         菜单标签或名称）。译文为简体中文。
-#           其它        传给 `tr_ctx` 的消歧上下文（一个需要两种译法的英文词）。
+#           其它        传给 `I18N.tc` 的消歧上下文（一个需要两种译法的英文词）；以 @ 开头的上下文由 craft-i18n 保留。
 #   转义    列内使用 \n \t \\。`{name}` 等占位符须同时出现在原文与译文中，可按需调整顺序。
 #            以 # 开头的行和空行会被忽略。
 #
@@ -99,8 +100,6 @@
 	Delete Render Files In to Out	删除入点到出点间的渲染文件
 	Delete Tracks…	删除轨道…
 	Delete Transcript	删除转录文稿
-	Demo Footage	演示素材
-	Demo Project	演示项目
 	Deselect All	取消全选
 	Detach Proxies	分离代理文件
 	Display Mode	显示模式
@@ -454,10 +453,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	将媒体添加到你的项目。将文件或文件夹拖到窗口任意位置，或在下方选择来源。
 	Browse files…	浏览文件…
 	Movies, audio and stills from disk	来自磁盘的电影、音频与静帧
-	Demo footage	演示素材
-	Six procedural 1080p clips with sound	六段程序生成的 1080p 带声片段
-	Demo project	演示项目
-	A cut sequence with transitions, effects and music	一段包含过渡、效果与音乐的剪辑序列
 	Bars and Tone	彩条与音调
 	SMPTE HD bars with 1 kHz reference tone	带 1 kHz 参考音调的 SMPTE HD 彩条
 	Community	社区
@@ -577,6 +572,7 @@
 	Create a caption track or import a caption file.	创建字幕轨道或导入字幕文件。
 	Create new caption track	创建新字幕轨道
 	Import captions file…	导入字幕文件…
+	Import Captions…	导入字幕文件…
 	New {format} track	新建 {format} 轨道
 	Add caption at playhead	在播放头处添加字幕
 	Split caption at playhead	在播放头处拆分字幕
@@ -594,7 +590,7 @@
 	Remove filler words	移除填充词
 	Create captions	创建字幕
 	Speaker	说话人
-	Box	文本框
+	Box	背景
 	Align	对齐
 	Align left	左对齐
 	Align center	居中对齐
@@ -725,6 +721,7 @@
 	Camera Angle Metadata	摄像机角度元数据
 	Move source clips to Processed Clips bin	将源剪辑移到“已处理剪辑”素材箱
 	Synchronized {n} clip group(s)	已同步 {n} 个剪辑组
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	已同步 {n} 个剪辑组。{skipped} 个剪辑因音频不匹配而保持不动。
 	Merged clip created	已创建合并剪辑
 	Multi-camera source sequence with {n} camera(s)	包含 {n} 个摄像机的多机位源序列
 	No multi-camera clip at the playhead	播放头处无多机位剪辑
@@ -1231,7 +1228,6 @@
 	Delete Arrangement	删除排列
 	Drop media here to create sequence.	将媒体拖到此处以创建序列。
 	Double-click a sequence in the Project panel to open it here.	在项目面板中双击序列以在此处打开。
-	Open Demo Project	打开演示项目
 	Insert and overwrite sequences as nests or individual clips	以嵌套或单个剪辑方式插入和覆盖序列
 	Snap in Timeline (S)	在时间轴中吸附（S）
 	Caption track options	字幕轨道选项
@@ -3804,3 +3800,25 @@
 	Toggle Color Grading Section	切换色彩分级分区
 	Color Grading Section	色彩分级分区
 	Read Video Scopes	读取视频示波器
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p 全高清
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K 超高清
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080，VBR 1 次，目标 14 Mbps，AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160，VBR 1 次，目标 35 Mbps，AAC 320 kbps
+
+# Home and new project
+	Close {name}	关闭 {name}
+	Start a project	开始使用项目
+	New Project	新建项目
+	Recent Projects	最近项目
+	No recent projects yet. Projects you open or save are listed here.	暂无最近项目。打开或保存的项目会显示在这里。
+	{ext} Project	{ext} 项目
+	This project is open. Saved: {modified}	此项目已打开。保存时间：{modified}
+	Project Name	项目名称
+	Create	创建
+	Enter a project name	请输入项目名称
+	A project name can't contain {characters}	项目名称不能包含这些字符：{characters}
+	There is no folder at this location	此位置没有文件夹
+	“{name}” already exists in this folder	此文件夹中已存在“{name}”
+	Project saved to {path}	项目已保存至 {path}

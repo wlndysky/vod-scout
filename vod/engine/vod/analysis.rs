@@ -1,111 +1,94 @@
-//! AI highlights. Every request reads the whole recording's transcript (numbered lines, no times)
-//! and finds highlights in one part of it: the AI sees running jokes and callbacks across the
-//! stream, each answer stays short, and the repeated transcript is what the provider's prompt cache
-//! serves. What comes back is checked here, on this computer: the lines exist and lie in the part
-//! asked about, at least one quote is really in the subtitles around the clip, the clip is neither
-//! a blink nor too long.
-use super::{Candidate, Cue};
+//! Ordinary analysis reads each bounded transcript part once and checks candidates against the source.
+use super::{Candidate, Cue, EventEvidence};
 use crate::vod_provider;
 use filmcraft_time::Tick;
 use serde_json::Value;
+use std::fmt::Write;
+use std::ops::Range;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-const MAX_CANDIDATE_MS: i64 = 10 * 60 * 1000;
-const MIN_CANDIDATE_MS: i64 = 5 * 1000;
-/// The reason codes the prompt allows. The code is stored; the panel shows it in the user's language.
-fn reason(code: &str) -> Option<&str> {
-    matches!(
-        code,
-        "punchline" | "turning_point" | "conflict" | "emotional_peak" | "reveal" | "q_and_a" | "demonstration" | "interaction" | "sc_interaction" | "other"
-    )
-    .then_some(code)
-}
-fn score(v: &Value) -> Option<u8> {
-    v.as_u64().filter(|n| *n <= 100).map(|n| n as u8)
-}
-fn normalized(text: &str) -> String {
-    text.split(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}'))
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-/// A title or reason the AI wrote, when it is one printable line of at most `max` characters.
-fn line(v: &Value, max: usize) -> Option<String> {
-    let text = normalized(v.as_str()?);
-    (!text.is_empty() && text.chars().count() <= max).then_some(text)
-}
-/// Titles are short enough for a video platform's title field.
+const PART_MS: i64 = 10 * 60 * 1000;
+const PART_ROWS: usize = 450;
+const PART_PAD_MS: i64 = 90_000;
+const PART_PAD_ROWS: usize = 128;
+const MAX_CLIP_ROWS: usize = 240;
+const MIN_CLIP_MS: i64 = 3_000;
+const MAX_CLIP_MS: i64 = 180_000;
+const MAX_HINTS: usize = 200;
 const TITLE_CHARS: usize = 30;
-/// A one-sentence reason.
 const REASON_CHARS: usize = 60;
+const PARALLEL: usize = 4;
+const UNVERIFIED_CANDIDATES: &str = "AI returned candidates, but none passed local validation";
+const MAX_PER_PART: usize = 25;
 
-/// Quotes are searched this many lines either side of the clip the AI named.
-const NEAR: usize = 3;
-
-/// The characters a quote is matched on: no spaces, no punctuation (recognition puts commas and
-/// line breaks where the speaker breathed, the AI where the sentence ends).
-fn bare(text: &str) -> Vec<char> {
-    text.chars().filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation() && !"，。！？、；：“”‘’…—～·《》（）【】「」『』".contains(*c)).collect()
+pub(super) fn reason(code: &str) -> Option<&'static str> {
+    ["punchline", "turning_point", "conflict", "emotional_peak", "reveal", "q_and_a", "demonstration", "interaction", "sc_interaction", "other"]
+        .into_iter()
+        .find(|&allowed| allowed == code)
 }
 
-/// Where `text` is said, word for word, in the lines around `a..=b`, even across a line break:
-/// the first and last line it covers.
-fn find_quote(cues: &[Cue], a: usize, b: usize, text: &str) -> Option<(usize, usize)> {
-    let needle = bare(text);
-    if needle.len() < 2 || cues.is_empty() {
-        return None;
-    }
-    let (lo, hi) = (a.saturating_sub(NEAR), (b + NEAR).min(cues.len() - 1));
-    let mut hay = Vec::new();
-    let mut owner = Vec::new();
-    for (i, c) in cues.iter().enumerate().take(hi + 1).skip(lo) {
-        for ch in bare(&c.text) {
-            hay.push(ch);
-            owner.push(i);
-        }
-    }
-    let at = hay.windows(needle.len()).position(|w| w == needle.as_slice())?;
-    Some((owner[at], owner[at + needle.len() - 1]))
-}
-
-/// Legacy overlap rule: half of the shorter candidate's duration is a duplicate.
+/// Legacy overlap rule for clips without event evidence.
 pub(super) fn overlaps(a: &Candidate, b: &Candidate) -> bool {
     let overlap = a.end.min(b.end).saturating_sub(a.start.max(b.start));
     overlap > 0 && overlap.saturating_mul(2) >= a.end.saturating_sub(a.start).min(b.end.saturating_sub(b.start))
 }
-/// One request finds highlights in about this much of the recording.
-/// Measured on a four-hour stream: 40-minute parts asked for 12 clips each filled five of seven
-/// parts to the cap and left good clips out; 20-minute parts with room for 25 found about a third
-/// more for the same cached transcript.
-const PART_MS: i64 = 20 * 60 * 1000;
-/// Clips one answer may hold (the prompt asks for at most this many).
-pub(crate) const MAX_PER_PART: usize = 25;
-/// Parts asked at once after the first; providers rate-limit harder than this.
-const PARALLEL: usize = 4;
-/// At most this many local hints go with each part, so a long recording's later parts keep theirs.
-const MAX_HINTS: usize = 200;
 
-/// Something found on this computer near a line: thanks for a Super Chat, laughter, a chat peak.
+fn separator(c: char) -> bool {
+    c.is_whitespace() || c.is_control() || matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}')
+}
+
+fn push_normalized(out: &mut String, text: &str) {
+    let mut words = text.split(separator).filter(|s| !s.is_empty());
+    out.push_str(words.next().unwrap_or_default());
+    for word in words {
+        out.push(' ');
+        out.push_str(word);
+    }
+}
+
+fn normalized(text: &str) -> String {
+    let mut out = String::new();
+    push_normalized(&mut out, text);
+    out
+}
+
+fn line(v: &Value, max: usize) -> Option<String> {
+    let text = normalized(v.as_str()?);
+    (!text.is_empty() && text.chars().count() <= max).then_some(text)
+}
+
+fn bare(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().filter(|&c| !separator(c) && !c.is_ascii_punctuation() && !"，。！？、；：“”‘’…—～·《》（）【】「」『』".contains(c))
+}
+
+/// A verbatim excerpt must begin on its cited row, but can finish on a following subtitle.
+fn quote_end(cues: &[Cue], n: usize, limit: usize, quote: &str) -> Option<usize> {
+    if quote.chars().take(81).count() > 80 {
+        return None;
+    }
+    let needle: Vec<_> = bare(quote).collect();
+    if needle.len() < 2 {
+        return None;
+    }
+    let mut hay: Vec<_> = bare(&cues[n].text).collect();
+    let first_len = hay.len();
+    let max = first_len + needle.len() - 1;
+    let mut ends = Vec::new();
+    for i in n + 1..limit.min(n + 5) {
+        if hay.len() >= max || cues[i].start_ms.saturating_sub(cues[i - 1].end_ms) > 6_000 {
+            break;
+        }
+        hay.extend(bare(&cues[i].text).take(max - hay.len()));
+        ends.push((hay.len(), i));
+    }
+    let end = hay.windows(needle.len()).take(first_len).position(|w| w == needle.as_slice())? + needle.len();
+    if end <= first_len { Some(n) } else { ends.into_iter().find(|&(len, _)| end <= len).map(|(_, i)| i) }
+}
+
 pub(super) struct Hint {
     pub at_ms: i64,
     pub kind: String,
-}
-
-/// The recording cut into parts of about [`PART_MS`] each (index ranges into `cues`).
-pub(super) fn parts(cues: &[Cue]) -> Vec<std::ops::Range<usize>> {
-    let (Some(first), Some(last)) = (cues.first(), cues.last()) else { return Vec::new() };
-    let span = (last.end_ms - first.start_ms).max(1);
-    let count = usize::try_from((span + PART_MS - 1) / PART_MS).unwrap_or(1).clamp(1, cues.len());
-    let mut out = Vec::with_capacity(count);
-    let mut start = 0;
-    for k in 1..=count {
-        let until = first.start_ms + span * k as i64 / count as i64;
-        let end = if k == count { cues.len() } else { cues.partition_point(|c| c.start_ms < until).max(start + 1).min(cues.len()) };
-        if end > start {
-            out.push(start..end);
-            start = end;
-        }
-    }
-    out
 }
 
 fn hint_label(kind: &str) -> &'static str {
@@ -118,228 +101,254 @@ fn hint_label(kind: &str) -> &'static str {
     }
 }
 
-/// The lines in `range` as "n|text" (n counted over the whole recording), then the hints that
-/// fall on them.
-pub(super) fn transcript(cues: &[Cue], range: std::ops::Range<usize>, hints: &[Hint]) -> String {
-    use std::fmt::Write;
-    let mut out = String::from("字幕：\n");
-    for (n, c) in cues.iter().enumerate().take(range.end).skip(range.start) {
-        let _ = writeln!(out, "{n}|{}", normalized(&c.text));
-    }
-    let mut listed = 0;
-    for h in hints {
-        let n = cues.partition_point(|c| c.end_ms <= h.at_ms);
-        if !range.contains(&n) {
-            continue;
-        }
-        if listed == 0 {
-            out.push_str("\n本机线索（句号: 类型）：\n");
-        }
-        let _ = writeln!(out, "{n}: {}", hint_label(&h.kind));
-        listed += 1;
+fn hint_rows<'a>(cues: &[Cue], hints: &'a [Hint]) -> Vec<(usize, &'a str)> {
+    let mut out: Vec<_> = hints
+        .iter()
+        .filter_map(|h| {
+            let next = cues.partition_point(|c| c.start_ms <= h.at_ms);
+            let row = next.checked_sub(1).filter(|&n| cues[n].end_ms > h.at_ms).unwrap_or(next);
+            (row < cues.len()).then_some((row, hint_label(&h.kind)))
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Each row belongs to one part. Padding provides context without claiming adjacent pivots.
+fn parts(cues: &[Cue]) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < cues.len() {
+        let max_end = (start + PART_ROWS).min(cues.len());
+        let until = cues[start].start_ms.saturating_add(PART_MS);
+        let end = start + cues[start..max_end].partition_point(|c| c.start_ms < until).max(1);
+        out.push(start..end);
+        start = end;
     }
     out
 }
 
-/// One AI answer, checked: what passes, best first (clips beyond the part asked about count too). A candidate needs at least
-/// one quote that is really in the subtitles around it (a quote the AI got wrong is dropped, not the
-/// candidate); a quoted line just outside the clip is taken into it. Back-to-back clips on one
-/// topic are merged, so a story the AI cut up comes back whole.
-fn checked(cues: &[Cue], answer: &Value) -> Vec<Candidate> {
-    let index = |v: &Value| v.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n < cues.len());
-    let mut out: Vec<Candidate> = Vec::new();
-    let mut topics: Vec<String> = Vec::new();
-    for c in answer["candidates"].as_array().into_iter().flatten().take(MAX_PER_PART) {
-        let (Some(mut a), Some(mut b)) = (index(&c["start"]), index(&c["end"])) else { continue };
-        // a clip the AI found beyond the part it was asked about is still a clip: kept, and a part
-        // that finds it too is told apart by the overlap check
-        if a > b {
-            continue;
-        }
-        let mut quotes: Vec<String> = Vec::new();
-        let mut refs: Vec<u64> = Vec::new();
-        for q in c["quotes"].as_array().into_iter().flatten().take(2) {
-            let Some(text) = q["text"].as_str() else { continue };
-            let Some((first, last)) = find_quote(cues, a, b, text) else { continue };
-            (a, b) = (a.min(first), b.max(last));
-            refs.extend(cues[first..=last].iter().map(|q| q.id).filter(|id| !refs.contains(id)).collect::<Vec<_>>());
-            quotes.push(normalized(text).chars().take(24).collect());
-        }
-        let Some(first) = quotes.first() else { continue };
-        if !(MIN_CANDIDATE_MS..=MAX_CANDIDATE_MS).contains(&cues[b].end_ms.saturating_sub(cues[a].start_ms)) {
-            continue;
-        }
-        let Some(code) = c["reason_code"].as_str().and_then(reason) else { continue };
-        // the AI's own title, else the quote; its alternatives, else the quotes not used as the title
-        let title = line(&c["title"], TITLE_CHARS).unwrap_or_else(|| format!("「{first}」"));
-        let mut alt_titles: Vec<String> = Vec::new();
-        let written = c["alt_titles"].as_array().into_iter().flatten().filter_map(|v| line(v, TITLE_CHARS));
-        let quoted = quotes.iter().map(|q| format!("「{q}」"));
-        for t in written.chain(quoted) {
-            if alt_titles.len() < 2 && t != title && !alt_titles.contains(&t) {
-                alt_titles.push(t);
-            }
-        }
-        let found = Candidate {
-            id: 0,
-            start: Tick::from_units(cues[a].start_ms, 1000).0,
-            end: Tick::from_units(cues[b].end_ms, 1000).0,
-            title,
-            alt_titles,
-            reason: code.into(),
-            why: line(&c["reason"], REASON_CHARS).unwrap_or_default(),
-            status: super::Status::Pending,
-            source: super::Origin::Ai,
-            edited: false,
-            start_id: Some(cues[a].id),
-            end_id: Some(cues[b].id),
-            reference_ids: refs,
-            score: score(&c["score"]).unwrap_or_default(),
-            edit_sequence: None,
-        };
-        if !out.iter().any(|old| overlaps(&found, old)) {
-            out.push(found);
-            topics.push(line(&c["topic"], TITLE_CHARS).unwrap_or_default());
+fn padded(cues: &[Cue], rows: &Range<usize>) -> Range<usize> {
+    let first = rows.start.saturating_sub(PART_PAD_ROWS);
+    let last = (rows.end + PART_PAD_ROWS).min(cues.len());
+    let from = cues[rows.start].start_ms.saturating_sub(PART_PAD_MS);
+    let to = cues[rows.end - 1].start_ms.saturating_add(PART_PAD_MS);
+    let start = first + cues[first..rows.start].partition_point(|c| c.start_ms < from);
+    let end = rows.end + cues[rows.end..last].partition_point(|c| c.start_ms <= to);
+    start..end
+}
+
+fn part_prompt(cues: &[Cue], primary: &Range<usize>, visible: &Range<usize>, hints: &[(usize, &str)]) -> String {
+    let mut out = format!("highlight 主范围：{} 至 {}（含首尾）。\n字幕：\n", primary.start, primary.end - 1);
+    for n in visible.clone() {
+        let cue = &cues[n];
+        let _ = write!(out, "{n}|{:.1}-{:.1}|", cue.start_ms as f64 / 1000.0, cue.end_ms as f64 / 1000.0);
+        push_normalized(&mut out, &cue.text);
+        out.push('\n');
+    }
+    let from = hints.partition_point(|(n, _)| *n < visible.start);
+    let to = hints.partition_point(|(n, _)| *n < visible.end);
+    if from < to {
+        out.push_str("\n本机线索（行号: 类型）：\n");
+        for (n, kind) in hints[from..to].iter().take(MAX_HINTS) {
+            let _ = writeln!(out, "{n}: {kind}");
         }
     }
-    let mut out = merge_stories(cues, out, topics);
-    out.sort_by_key(|c| (std::cmp::Reverse(c.score), c.start));
     out
 }
 
-/// Clips the AI put back to back on the same topic are one story: this close, they are merged.
-const SAME_STORY_GAP_MS: i64 = 30 * 1000;
+fn row(value: &Value, allowed: &Range<usize>) -> Option<usize> {
+    value.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| allowed.contains(n))
+}
 
-/// Merge clips that follow each other within [`SAME_STORY_GAP_MS`] on the same (named) topic, as
-/// long as the whole stays within [`MAX_CANDIDATE_MS`]. The better-scored clip gives the title.
-fn merge_stories(cues: &[Cue], found: Vec<Candidate>, topics: Vec<String>) -> Vec<Candidate> {
-    let ms = |t: i64| filmcraft_time::Tick(t).to_units_floor(1000);
-    let mut order: Vec<(Candidate, String)> = found.into_iter().zip(topics).collect();
-    order.sort_by_key(|(c, _)| c.start);
-    let mut out: Vec<(Candidate, String)> = Vec::new();
-    for (c, topic) in order {
-        if let Some((last, last_topic)) = out.last_mut()
-            && !topic.is_empty()
-            && topic == *last_topic
-            && ms(c.start) - ms(last.end) <= SAME_STORY_GAP_MS
-            && ms(c.end.max(last.end)) - ms(last.start) <= MAX_CANDIDATE_MS
+fn checked_candidates(cues: &[Cue], primary: &Range<usize>, visible: &Range<usize>, answer: &Value) -> Result<Vec<Candidate>, String> {
+    let clips = answer["candidates"].as_array().filter(|v| v.len() <= MAX_PER_PART).ok_or(vod_provider::INVALID_CANDIDATES)?;
+    let mut out = Vec::new();
+    for v in clips {
+        if let Some(clip) = checked_clip(cues, primary, visible, v)
+            && !out.iter().any(|old: &Candidate| old.highlight_id == clip.highlight_id)
         {
-            let better = c.score > last.score;
-            last.end = last.end.max(c.end);
-            for id in c.reference_ids {
-                if !last.reference_ids.contains(&id) {
-                    last.reference_ids.push(id);
-                }
-            }
-            if better {
-                let old_title = std::mem::replace(&mut last.title, c.title);
-                last.alt_titles = std::iter::once(old_title).chain(c.alt_titles).filter(|t| *t != last.title).take(2).collect();
-                last.why = c.why;
-                last.reason = c.reason;
-                last.score = c.score;
-            }
-            continue;
-        }
-        out.push((c, topic));
-    }
-    // the end line follows the merged end
-    for (c, _) in &mut out {
-        if let Some(q) = cues.iter().rev().find(|q| Tick::from_units(q.end_ms, 1000).0 <= c.end) {
-            c.end_id = Some(q.id);
+            out.push(clip);
         }
     }
-    out.into_iter().map(|(c, _)| c).collect()
+    if !clips.is_empty() && out.is_empty() {
+        return Err(UNVERIFIED_CANDIDATES.into());
+    }
+    out.sort_unstable_by_key(|c| (c.start, c.end, c.highlight_id));
+    Ok(out)
 }
 
-/// Ask for every part, the first alone (so the transcript is in the provider's cache when the rest
-/// go, [`PARALLEL`] at a time). Each part's candidates go into `found` as soon as they pass; a part
-/// that fails costs only that part. When the whole transcript is too long for the service, each
-/// part is sent with its own lines only. Only when every part fails is the run an error.
+const NUMERALS: &str = "零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾";
+
+fn numeral(c: char) -> bool {
+    c.is_numeric() || NUMERALS.contains(c)
+}
+
+fn numeric_title(text: &str) -> bool {
+    let mut previous = '\0';
+    for c in text.chars() {
+        if c.is_numeric() || (NUMERALS.contains(previous) && (NUMERALS.contains(c) || "杀人名次分秒局场个队打比连杯条折级成倍%％".contains(c)))
+        {
+            return true;
+        }
+        previous = c;
+    }
+    false
+}
+
+fn grounded_title(text: &str, evidence: &[&[Cue]; 2]) -> bool {
+    let excerpt = text.trim_matches(['「', '」', '“', '”', '！', '!', '。']);
+    // Use source text here. The punctuation-insensitive quotation matcher can accept an excerpt
+    // whose punctuation would change a statistic (for example 10.1 versus 101).
+    if !numeric_title(text) {
+        return true;
+    }
+    let starts_with_number = excerpt.chars().next().is_some_and(numeral);
+    let ends_with_number = excerpt.chars().next_back().is_some_and(numeral);
+    evidence.iter().flat_map(|rows| rows.iter()).any(|q| {
+        q.text.match_indices(excerpt).any(|(at, matched)| {
+            !(starts_with_number && q.text[..at].chars().next_back().is_some_and(numeral)
+                || ends_with_number && q.text[at + matched.len()..].chars().next().is_some_and(numeral))
+        })
+    })
+}
+
+fn checked_clip(cues: &[Cue], primary: &Range<usize>, visible: &Range<usize>, v: &Value) -> Option<Candidate> {
+    let setup = row(&v["setup"], visible)?;
+    let highlight = row(&v["highlight"], primary)?;
+    let reaction = row(&v["reaction_end"], visible)?;
+    if setup > highlight || highlight > reaction {
+        return None;
+    }
+    let quote = v["quote"].as_str()?;
+    let peak_end = quote_end(cues, highlight, reaction + 1, quote)?;
+    let callback = if v["callback"].is_null() {
+        None
+    } else {
+        let n = row(&v["callback"]["n"], visible).filter(|&n| n > reaction)?;
+        let text = v["callback"]["text"].as_str()?;
+        Some((n, quote_end(cues, n, visible.end, text)?))
+    };
+    let last = callback.map_or(reaction, |(_, end)| end);
+    let first = &cues[setup];
+    let end = &cues[last];
+    let peak = &cues[highlight];
+    let duration = end.end_ms.saturating_sub(first.start_ms);
+    if !(MIN_CLIP_MS..=MAX_CLIP_MS).contains(&duration) || last - setup >= MAX_CLIP_ROWS || peak.start_ms >= end.end_ms {
+        return None;
+    }
+    let evidence = [&cues[highlight..=peak_end], callback.map_or(&[][..], |(n, end)| &cues[n..=end])];
+    let event = EventEvidence {
+        setup_id: first.id,
+        reaction_end_id: cues[reaction].id,
+        callback_id: callback.map(|(n, _)| cues[n].id),
+        context_required: v["context_required"].as_bool()?,
+        visual_dependency: v["visual_dependency"].as_bool()?,
+    };
+    let topic = line(&v["topic"], super::MAX_TOPIC_CHARS)?;
+    let mut titles = v["alt_titles"].as_array().into_iter().flatten();
+    let safe_title = |v| line(v, TITLE_CHARS).filter(|text| grounded_title(text, &evidence));
+    let title = safe_title(&v["title"])
+        .or_else(|| {
+            let quote = normalized(quote);
+            (quote.chars().count() + 2 <= TITLE_CHARS && grounded_title(&quote, &evidence)).then(|| format!("「{quote}」"))
+        })
+        .or_else(|| titles.find_map(safe_title))
+        .or_else(|| (topic.chars().count() <= TITLE_CHARS && grounded_title(&topic, &evidence)).then(|| topic.clone()))?;
+    let mut alt_titles = Vec::new();
+    for t in titles.filter_map(safe_title) {
+        if t != title && !alt_titles.contains(&t) {
+            alt_titles.push(t);
+            if alt_titles.len() == 2 {
+                break;
+            }
+        }
+    }
+    Some(Candidate {
+        start: Tick::from_units(first.start_ms, 1000).0,
+        end: Tick::from_units(end.end_ms, 1000).0,
+        reason: reason(v["reason_code"].as_str()?)?.into(),
+        why: line(&v["reason"], REASON_CHARS)?,
+        title,
+        alt_titles,
+        source: super::Origin::Ai,
+        status: super::Status::Pending,
+        start_id: Some(first.id),
+        end_id: Some(end.id),
+        highlight_id: Some(peak.id),
+        highlight_ms: Some(peak.start_ms),
+        reference_ids: evidence.iter().flat_map(|rows| rows.iter()).map(|q| q.id).collect(),
+        event: Some(event),
+        topic,
+        ..Candidate::default()
+    })
+}
+
+pub(super) struct Partial {
+    pub(super) failed_parts: Vec<usize>,
+    pub(super) total: usize,
+    pub(super) first_error: String,
+}
+
+fn analyze_part(
+    cues: &[Cue],
+    hints: &[(usize, &str)],
+    primary: &Range<usize>,
+    ask: impl FnOnce(&str) -> Result<Value, String>,
+) -> Result<Vec<Candidate>, String> {
+    let visible = padded(cues, primary);
+    let prompt = part_prompt(cues, primary, &visible, hints);
+    checked_candidates(cues, primary, &visible, &ask(&prompt)?)
+}
+
+/// Process bounded transcript parts in parallel and publish verified candidates as they arrive.
 pub(super) fn analyze(
     cues: &[Cue],
     hints: &[Hint],
     progress: &filmcraft_export::Progress,
     provider: &vod_provider::ResolvedProvider,
-    found: &std::sync::Mutex<Vec<Candidate>>,
-) -> Result<(), String> {
-    use std::sync::Mutex;
-    use std::sync::atomic::Ordering::Relaxed;
-    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    found: &Mutex<Vec<Candidate>>,
+) -> Result<Option<Partial>, String> {
     let ranges = parts(cues);
+    let hints = hint_rows(cues, hints);
     progress.total.store(ranges.len() as u64, Relaxed);
-    // each part keeps at most MAX_HINTS of its own hints
-    let mut kept: Vec<Hint> = Vec::with_capacity(hints.len());
-    for r in &ranges {
-        let (from, to) = (cues[r.start].start_ms, cues[r.end - 1].end_ms);
-        kept.extend(hints.iter().filter(|h| (from..to).contains(&h.at_ms)).take(MAX_HINTS).map(|h| Hint { at_ms: h.at_ms, kind: h.kind.clone() }));
-    }
-    let hints = kept.as_slice();
-    let whole = transcript(cues, 0..cues.len(), hints);
-    // Skip the whole-transcript path immediately when it is likely to overflow a medium-context
-    // model (~128 K tokens). Chinese subtitles run roughly 2–3 bytes per character and 1–2
-    // tokens per character, so 300 KB ≈ 100–150 K tokens — a safe boundary that lets 1 M-token
-    // models keep the shared-prefix cache while sparing Grok / Gemini-class models a wasted
-    // request that would only come back as a 400 / 413.
-    const MAX_WHOLE_BYTES: usize = 300 * 1024;
-    let piecewise = AtomicBool::new(whole.len() > MAX_WHOLE_BYTES);
-    let failed: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let failed = Mutex::new(Vec::new());
+    let next = AtomicUsize::new(0);
     let halted = || progress.cancel.load(Relaxed);
-    let ask = |k: usize| {
-        let Some(r) = ranges.get(k) else { return };
-        *progress.status.lock().unwrap_or_else(|e| e.into_inner()) =
-            if ranges.len() == 1 { "AI is reading the whole recording".to_string() } else { format!("AI is reading part {} of {}", k + 1, ranges.len()) };
-        let range = (r.start, r.end.saturating_sub(1));
-        let send = || {
-            if piecewise.load(Relaxed) {
-                vod_provider::analyze(provider, &transcript(cues, r.clone(), hints), range, &halted)
-            } else {
-                vod_provider::analyze(provider, &whole, range, &halted)
-            }
-        };
-        let mut answer = send();
-        if let Err(e) = &answer
-            && !piecewise.load(Relaxed)
-            && vod_provider::too_long(e)
-        {
-            piecewise.store(true, Relaxed);
-            answer = send();
-        } else if let Err(e) = &answer
-            && !halted()
-            && vod_provider::retry_once(e)
-        {
-            // an answer that came back broken is asked for once more, so one bad reply does not cost
-            // the whole part (a timeout or a refusal is not: it would only repeat)
-            answer = send();
-        }
-        match answer {
-            Ok(a) => found.lock().unwrap_or_else(|e| e.into_inner()).extend(checked(cues, &a)),
-            Err(e) => failed.lock().unwrap_or_else(|e| e.into_inner()).push(e),
-        }
-        progress.done.fetch_add(1, Relaxed);
-    };
-    if !ranges.is_empty() {
-        ask(0);
-    }
-    let next = AtomicUsize::new(1);
     std::thread::scope(|scope| {
-        for _ in 0..PARALLEL.min(ranges.len().saturating_sub(1)) {
+        for _ in 0..PARALLEL.min(ranges.len()) {
             scope.spawn(|| {
                 while !halted() {
                     let k = next.fetch_add(1, Relaxed);
-                    if k >= ranges.len() {
-                        break;
+                    let Some(r) = ranges.get(k) else { break };
+                    *progress.status.lock().unwrap_or_else(|e| e.into_inner()) = if ranges.len() == 1 {
+                        "AI is reading the whole recording".into()
+                    } else {
+                        format!("AI is reading part {} of {}", k + 1, ranges.len())
+                    };
+                    match analyze_part(cues, &hints, r, |prompt| vod_provider::analyze_recording(provider, prompt, &halted)) {
+                        Ok(clips) if !halted() && !clips.is_empty() => {
+                            found.lock().unwrap_or_else(|e| e.into_inner()).extend(clips);
+                        }
+                        Err(error) => failed.lock().unwrap_or_else(|e| e.into_inner()).push((k + 1, error)),
+                        _ => {}
                     }
-                    ask(k);
+                    progress.done.fetch_add(1, Relaxed);
                 }
             });
         }
     });
-    let failed = failed.into_inner().unwrap_or_else(|e| e.into_inner());
-    if !ranges.is_empty()
-        && failed.len() == ranges.len()
-        && let Some(e) = failed.into_iter().next()
-    {
-        return Err(e);
+    if halted() {
+        return Ok(None);
     }
-    Ok(())
+    let mut failed = failed.into_inner().unwrap_or_else(|e| e.into_inner());
+    failed.sort_unstable_by_key(|(part, _)| *part);
+    let mut errors = failed.into_iter();
+    let Some((first_part, first_error)) = errors.next() else { return Ok(None) };
+    if errors.len() + 1 == ranges.len() {
+        return Err(first_error);
+    }
+    let failed_parts = std::iter::once(first_part).chain(errors.map(|(part, _)| part)).collect();
+    Ok(Some(Partial { failed_parts, total: ranges.len(), first_error }))
 }

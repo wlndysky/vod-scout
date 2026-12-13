@@ -1,0 +1,27 @@
+diff --git a/crates/ui-panels/src/sections/title_row.rs b/crates/ui-panels/src/sections/title_row.rs
+--- a/crates/ui-panels/src/sections/title_row.rs
++++ b/crates/ui-panels/src/sections/title_row.rs
+@@ -300,6 +300,6 @@ pub struct TitleRow<'a> {
+     bar: bool,
+     /// Whether the action parts are framed squares: an outlined standard-size icon button, centered on the row, that
+-    /// shows its edge at rest. A dialog's title row frames its close action.
++    /// shows its edge at rest. A title band's close action keeps the square and uses the ghost look.
+     #[prop]
+     framed_actions: bool,
+     actions: Vec<HeaderAction>,
+@@ -629,7 +629,14 @@ impl Component for TitleRow<'_> {
+                 HeaderAction::Float => ("float", words.float.clone()),
+             };
+             let button = IconButton::new(IconId::new(icon)).label(label);
+-            let button = if self.framed_actions { button.size(ControlSize::Md).variant(Variant::SECONDARY) } else { button.size(ControlSize::Sm) };
++            let button = if self.framed_actions {
++                // The band's close icon sits on the title bar without a button border. The title row still paints
++                // the focus ring on the same focusable part when it is reached by keyboard.
++                let variant = if self.bar && *action == HeaderAction::Close { Variant::GHOST } else { Variant::SECONDARY };
++                button.size(ControlSize::Md).variant(variant)
++            } else {
++                button.size(ControlSize::Sm)
++            };
+             ui.face(ACTION.at(at as u64), button);
+         }
+         let Some(placed) = self.placed else { return };

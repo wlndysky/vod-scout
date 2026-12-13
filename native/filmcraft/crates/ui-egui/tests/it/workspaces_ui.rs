@@ -20,6 +20,8 @@ impl Driver {
     /// The demo project with its preferences (and workspaces) in `data`.
     fn launch(data: &Path) -> Self {
         let mut session = demo_session();
+        // The assertions compare the visible English menu path and labels.
+        session.prefs.general.interface_language = "en".into();
         session.prefs_path = Some(data.join("preferences.json"));
         Self::open(session, with_snapshots(builder()))
     }
@@ -32,14 +34,6 @@ impl Driver {
         let v = self.call("ui.menu.invoke", json!({"id": id, "params": params}));
         assert_eq!(v["ok"], json!(false), "{id} {params} should fail: {v}");
         v["error"].as_str().unwrap_or_default().to_string()
-    }
-
-    /// Replace the text of the field `id`.
-    fn retype(&mut self, id: &str, text: &str) {
-        self.click(id);
-        self.ok("ui.key", json!({"key": "A", "command": true}));
-        self.ok("ui.type", json!({"text": text}));
-        self.frames(2);
     }
 
     fn workspace(&mut self) -> String {
@@ -196,7 +190,8 @@ fn built_in_keeps_saved_changes_and_restores(d: &mut Driver) {
 fn save_switch_reset_rename_delete_and_restart() {
     let data = data_dir("cycle");
     let mut d = Driver::launch(&data);
-    assert_eq!(d.workspace(), "Editing");
+    assert_eq!(d.workspace(), "Recording Review");
+    assert!(d.shows(PanelKind::VodScout));
     assert!(d.shows(PanelKind::Metadata));
 
     // Save as New Workspace: the current layout under a new name, now the current workspace
@@ -281,17 +276,17 @@ fn save_switch_reset_rename_delete_and_restart() {
 fn the_layout_in_use_at_close_comes_back_without_saving() {
     let data = data_dir("remember");
     let mut d = Driver::launch(&data);
-    assert_eq!(d.workspace(), "Editing");
+    assert_eq!(d.workspace(), "Recording Review");
     assert!(d.shows(PanelKind::Metadata));
     d.ok("ui.panel.close", json!({"panel": "Metadata"}));
     // the exit path is what remembers it
     eframe::App::on_exit(d.app());
-    assert_eq!(saved_file(&data)["last"]["name"], "Editing");
+    assert_eq!(saved_file(&data)["last"]["name"], "Recording Review");
     assert_eq!(saved_file(&data)["saved"], json!([]), "nothing was saved as a workspace");
     drop(d);
 
     let mut d = Driver::launch(&data);
-    assert_eq!(d.workspace(), "Editing");
+    assert_eq!(d.workspace(), "Recording Review");
     assert!(!d.shows(PanelKind::Metadata), "the layout in use at close comes back");
     d.menu("window.workspace.reset", json!({}));
     assert!(d.shows(PanelKind::Metadata), "Reset to Saved Layout returns to the saved layout");
@@ -325,7 +320,7 @@ fn closing_before_the_first_frame_keeps_the_remembered_layout() {
 
     let mut session = Session::default();
     session.prefs_path = Some(data.join("preferences.json"));
-    FilmcraftApp::new(session).remember_layout();
+    FilmcraftApp::new(session, &egui::Context::default()).remember_layout();
     assert_eq!(saved_file(&data), before);
     let _ = std::fs::remove_dir_all(&data);
 }
@@ -345,9 +340,13 @@ fn a_current_workspace_that_names_none_keeps_the_remembered_layout() {
     std::fs::write(data.join("workspaces.json"), serde_json::to_vec_pretty(&file).unwrap()).unwrap();
 
     let mut d = Driver::launch(&data);
+    // a write of the workspaces in the session keeps it too
+    d.app().set_workspaces().unwrap();
+    assert_eq!(saved_file(&data)["last"], file["last"], "a write keeps the remembered layout");
     eframe::App::on_exit(d.app());
     drop(d);
-    assert_eq!(saved_file(&data), file, "the remembered layout stays");
+    let after = saved_file(&data);
+    assert_eq!(after, file, "the remembered layout stays");
     let _ = std::fs::remove_dir_all(&data);
 }
 
@@ -395,58 +394,10 @@ fn a_saved_layout_wins_over_an_older_remembered_one() {
     let _ = std::fs::remove_dir_all(&data);
 }
 
-/// The Save as New Workspace… and Edit Workspaces… dialogs driven by their own fields and buttons.
-#[test]
-fn save_rename_and_delete_through_the_dialogs() {
-    let data = data_dir("dialogs");
-    let mut d = Driver::launch(&data);
-    d.ok("ui.panel.close", json!({"panel": "Metadata"}));
-
-    // Save as New Workspace… asks for a name
-    assert_eq!(d.menu("window.workspace.saveAs", json!({}))["dialog"], "saveWorkspace");
-    d.frames(2);
-    d.retype("workspaces.save.name", "Mountain");
-    d.snapshot("save-dialog");
-    d.click("workspaces.save.ok");
-    assert!(!d.has("workspaces.save.ok"), "the dialog closes");
-    assert_eq!(d.workspace(), "Mountain");
-
-    // Edit Workspaces…: a built-in can't be renamed or deleted; the user's own can
-    d.menu("window.workspace.edit", json!({}));
-    d.frames(2);
-    let names = d.app().workspaces.saved.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
-    assert_eq!(names, ["Mountain"]);
-    let row = |n: &str| {
-        let all = filmcraft_ui_egui::dock::names(&Default::default());
-        let mut all = all;
-        all.push("Mountain".into());
-        all.sort_by_key(|x| x.to_lowercase());
-        format!("workspaces.edit.row.{}", all.iter().position(|x| x == n).unwrap())
-    };
-    d.click(&row("Editing"));
-    d.click("workspaces.edit.delete");
-    assert_eq!(d.workspace(), "Mountain", "a built-in with no saved changes can't be deleted");
-    d.click(&row("Mountain"));
-    d.retype("workspaces.edit.name", "Peak");
-    d.snapshot("edit-dialog");
-    d.click("workspaces.edit.rename");
-    assert_eq!(d.workspace(), "Peak");
-    assert_eq!(saved_file(&data)["saved"][0]["name"], "Peak");
-    d.click("workspaces.edit.delete");
-    assert_eq!(d.workspace(), "Editing");
-    assert_eq!(saved_file(&data)["saved"], json!([]));
-    d.frames(4); // the window shrinks to the shorter list
-    d.click("workspaces.edit.close");
-    assert!(d.app().ui.workspace_dialog.is_none(), "Close closes the dialog");
-    let _ = std::fs::remove_dir_all(&data);
-}
-
-/// The workspace menu in the header (the workspace's name at the top of the window) offers the
-/// actions of Window ▸ Workspaces under the list: Reset to Saved Layout, Save Changes to this
-/// Workspace, Save as New Workspace… and Edit Workspaces….
+/// The workspace switcher in the header offers the actions of Window ▸ Workspaces under the list:
+/// Reset, Save Changes, Save as New Workspace… and Edit Workspaces….
 #[test]
 fn the_header_workspace_menu_saves_resets_and_opens_the_dialogs() {
-    use filmcraft_ui_egui::state::WorkspaceDialog;
     let data = data_dir("header");
     let mut d = Driver::launch(&data);
     let ws = d.workspace();
@@ -468,12 +419,159 @@ fn the_header_workspace_menu_saves_resets_and_opens_the_dialogs() {
 
     d.click("header.workspaceName");
     d.click("header.workspaces.saveAs");
-    assert!(matches!(d.app().ui.workspace_dialog, Some(WorkspaceDialog::SaveAs { .. })), "Save as New Workspace… asks for a name");
+    d.frames(2);
+    assert!(d.has("workspaces.save.name"), "Save as New Workspace… asks for a name");
     d.click("workspaces.save.cancel");
-    assert!(d.app().ui.workspace_dialog.is_none());
+    d.frames(2);
+    assert!(!d.has("workspaces.save.name"), "Cancel closes the dialog");
 
     d.click("header.workspaceName");
     d.click("header.workspaces.edit");
-    assert!(matches!(d.app().ui.workspace_dialog, Some(WorkspaceDialog::Edit { .. })), "Edit Workspaces… opens its dialog");
+    d.frames(2);
+    assert!(d.has("workspaces.edit.close"), "Edit Workspaces… opens its dialog");
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// Under `UntilSaved` an edit is gone after a switch unless it was saved with Save Changes, which
+/// on a built-in writes an override that `workspaces.json` holds as a saved entry named like it.
+#[test]
+fn an_until_saved_edit_survives_a_switch_only_when_saved() {
+    use filmcraft_ui_egui::dock::{WorkspacePrefs, builtin_set};
+    let data = data_dir("until-saved");
+    let mut d = Driver::launch(&data);
+    d.ok("ui.panel.close", json!({"panel": "Metadata"}));
+    d.ok("ui.set", json!({"workspace": "Color"}));
+    d.ok("ui.set", json!({"workspace": "Recording Review"}));
+    assert!(d.shows(PanelKind::Metadata), "an edit that was not saved is gone after a switch");
+
+    d.ok("ui.panel.close", json!({"panel": "Metadata"}));
+    d.menu("window.workspace.saveChanges", json!({}));
+    d.ok("ui.set", json!({"workspace": "Color"}));
+    d.ok("ui.set", json!({"workspace": "Recording Review"}));
+    assert!(!d.shows(PanelKind::Metadata), "a saved edit stays");
+    drop(d);
+
+    let file = data.join("workspaces.json");
+    assert_eq!(saved_file(&data)["saved"][0]["name"], "Recording Review", "the override is a saved entry named like the built-in");
+    let prefs = WorkspacePrefs::load(&file);
+    let set = prefs.clone().into_set(&builtin_set());
+    assert!(set.saved.is_empty() && set.overrides.contains_key("recording-review"), "the entry reads back as an override");
+    assert_eq!(WorkspacePrefs::from_set(&set).saved, prefs.saved, "the file round-trips through the set");
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// A saved entry this version cannot read (a newer version's) stays in `workspaces.json` when the app saves after
+/// restoring the readable ones: closing writes the set, which never held it.
+#[test]
+fn an_unreadable_saved_workspace_survives_the_app_saving() {
+    let data = data_dir("unreadable");
+    let mut d = Driver::launch(&data);
+    d.menu("window.workspace.saveAs", json!({"name": "Valid"}));
+    drop(d);
+    let mut file = saved_file(&data);
+    let future = json!({"name": "Future", "workspace": {"filmcraftV4": 5}});
+    file["saved"].as_array_mut().unwrap().push(future.clone());
+    std::fs::write(data.join("workspaces.json"), serde_json::to_vec(&file).unwrap()).unwrap();
+
+    let mut d = Driver::launch(&data);
+    assert_eq!(d.workspace(), "Valid");
+    d.ok("ui.panel.close", json!({"panel": "Metadata"}));
+    eframe::App::on_exit(d.app());
+    d.menu("window.workspace.saveAs", json!({"name": "Other"}));
+    drop(d);
+    let saved = saved_file(&data)["saved"].clone();
+    assert!(saved.as_array().unwrap().contains(&future), "the newer version's entry stays: {saved}");
+    assert!(saved.as_array().unwrap().iter().any(|e| e["name"] == "Other"));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// The saved `current` and `last` are workspace names: a workspace of the user's named like a built-in's id
+/// (`captions-and-graphics`) opens as itself, with its own remembered layout.
+#[test]
+fn a_saved_name_like_a_builtin_id_opens_its_own_workspace() {
+    use filmcraft_ui_egui::dock::{SavedWorkspace, WORKSPACES_FILE, WorkspacePrefs, workspace};
+    let name = "captions-and-graphics";
+    let data = data_dir("custom-like-builtin-id");
+    let own = SavedWorkspace::new(name, &workspace("Editing")).unwrap();
+    let last = SavedWorkspace::new(name, &workspace("Audio")).unwrap();
+    WorkspacePrefs { saved: vec![own], current: name.into(), last: Some(last), ..WorkspacePrefs::default() }.save(&data.join(WORKSPACES_FILE)).unwrap();
+
+    let mut d = Driver::launch(&data);
+    assert_eq!(d.workspace(), name);
+    assert!(d.shows(PanelKind::AudioTrackMixer), "the custom workspace reopens with its remembered layout");
+}
+
+/// A workspace named Restore stays selectable by its menu command: the panel menu's Restore Workspace has an id of
+/// its own.
+#[test]
+fn a_workspace_named_restore_is_selected_by_its_command() {
+    let data = data_dir("restore-name");
+    let mut d = Driver::launch(&data);
+    d.menu("window.workspace.saveAs", json!({"name": "Restore"}));
+    d.ok("ui.set", json!({"workspace": "Color"}));
+    d.menu("window.workspace.restore", json!({}));
+    assert_eq!(d.workspace(), "Restore");
+    d.menu("window.restoreWorkspace", json!({}));
+    assert_eq!(d.workspace(), "Restore", "Restore Workspace reapplies the current one");
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// A rename the file cannot take is undone: the set and the workspace in use keep the old name, so no later save
+/// writes it, and the rename can be tried again by the old name.
+#[test]
+fn a_rename_that_cannot_be_saved_changes_nothing() {
+    let data = data_dir("rename-fails");
+    let mut d = Driver::launch(&data);
+    d.menu("window.workspace.saveAs", json!({"name": "Mine"}));
+    // a folder where the save writes its temporary file
+    std::fs::create_dir_all(data.join("workspaces.json.tmp")).unwrap();
+    d.menu_err("window.workspace.rename", json!({"from": "Mine", "to": "Ours"}));
+    assert_eq!(d.workspace(), "Mine");
+    assert!(d.workspaces_menu().iter().any(|(name, _)| name == "Mine"));
+    assert!(!d.workspaces_menu().iter().any(|(name, _)| name == "Ours"));
+    std::fs::remove_dir_all(data.join("workspaces.json.tmp")).unwrap();
+    d.menu("window.workspace.rename", json!({"from": "Mine", "to": "Ours"}));
+    assert_eq!(d.workspace(), "Ours");
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// A named Save as New never replaces a workspace: not one of another case the set's save would replace
+/// (`édit suite` over `Édit Suite`), nor one whose menu command a new name would share (`CutRoom` beside `Cut Room`).
+#[test]
+fn save_as_new_refuses_names_that_would_replace_or_share_a_command() {
+    let data = data_dir("save-as-names");
+    let mut d = Driver::launch(&data);
+    d.menu("window.workspace.saveAs", json!({"name": "Édit Suite"}));
+    d.menu("window.workspace.saveAs", json!({"name": "Cut Room"}));
+    d.menu_err("window.workspace.saveAs", json!({"name": "édit suite"}));
+    d.menu_err("window.workspace.saveAs", json!({"name": "CutRoom"}));
+    d.menu_err("window.workspace.saveAs", json!({"name": "CaptionsandGraphics"}));
+    let saved: Vec<String> = saved_file(&data)["saved"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(saved, ["Édit Suite", "Cut Room"]);
+    d.menu("window.workspace.saveAs", json!({"name": "Logging Bay"}));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// New Workspace's OK replaces only a workspace its dialog said it replaces: one a script saved under the name after
+/// the dialog opened is asked about again.
+#[test]
+fn new_workspace_does_not_replace_a_workspace_saved_after_it_opened() {
+    let data = data_dir("new-dialog-stale");
+    let mut d = Driver::launch(&data);
+    d.menu("window.workspace.saveAs", json!({}));
+    d.frames(2);
+    assert!(d.has("workspaces.save.name"));
+    d.ok("ui.panel.close", json!({"panel": "Metadata"}));
+    d.menu("window.workspace.saveAs", json!({"name": "Review Desk"}));
+    let before = saved_file(&data)["saved"].clone();
+    d.ok("ui.panel.show", json!({"panel": "Metadata"}));
+    d.ok("ui.dialog.set", json!({"dialog": "top", "field": "name", "value": "Review Desk"}));
+    d.ok("ui.dialog.confirm", json!({"dialog": "top"}));
+    d.frames(3);
+    assert_eq!(saved_file(&data)["saved"], before, "the layout saved meanwhile stays");
+    assert!(d.has("workspaces.save.name"), "New Workspace asks again");
+    d.ok("ui.dialog.confirm", json!({"dialog": "top"}));
+    d.frames(3);
+    assert_ne!(saved_file(&data)["saved"], before, "OK in the dialog that knows of it replaces it");
     let _ = std::fs::remove_dir_all(&data);
 }

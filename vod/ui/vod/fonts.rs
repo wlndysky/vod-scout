@@ -44,22 +44,26 @@ const CHINESE_NAMES: &[(&str, &str)] = &[
     ("Smiley Sans", "得意黑"),
 ];
 
-fn chinese_name(family: &str) -> Option<&'static str> {
-    CHINESE_NAMES.iter().find(|(f, _)| f.eq_ignore_ascii_case(family)).map(|(_, n)| *n)
+fn aliases(families: &[String]) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    CHINESE_NAMES.iter().copied().filter(|(family, _)| families.iter().any(|name| name.eq_ignore_ascii_case(family)))
 }
 
-/// How a family shows in the font list: its Chinese name first when it has one.
-pub(crate) fn label(family: &str) -> String {
-    match chinese_name(family) {
-        Some(name) => format!("{name}  {family}"),
-        None => family.to_string(),
-    }
-}
+/// Pin installed Chinese faces above the regular catalogue, with searchable names in both scripts.
+pub(crate) fn pick_caption_font(ui: &mut egui::Ui, font: &str) -> Option<String> {
+    use craft::font_catalog::Catalog;
+    use craft::font_manager::picker::{FontPicker, HostFontGroup, HostFontRow};
+    use craft::ui::contract::{Bind, Props as _, Show as _};
 
-/// The families in the order the list shows them: Chinese faces first (in the list's order above),
-/// then the rest as they came.
-pub(crate) fn ordered(mut families: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
-    let rank = |f: &str| CHINESE_NAMES.iter().position(|(n, _)| n.eq_ignore_ascii_case(f)).unwrap_or(usize::MAX);
-    families.sort_by_key(|(f, _)| rank(f));
-    families
+    let catalog = Catalog::global();
+    let rows = craft::ui::runtime::derived::derived(ui.ctx(), ui.make_persistent_id("vod-caption-font-aliases"), &catalog.generation(), || {
+        aliases(&catalog.families()).map(|(family, chinese)| HostFontRow::face(family, format!("{chinese}  {family}"), None)).collect::<Vec<_>>()
+    });
+    let groups = [HostFontGroup::new(None, &rows)];
+    let result = FontPicker::new(tl!("Caption font"), Bind::given(font.to_owned()), catalog)
+        .compact(true)
+        .shown_as(filmcraft_text::fonts::DEFAULT_FAMILY)
+        .host(&groups)
+        .automation_key("text.captions.style.font")
+        .show(ui);
+    result.host_picked.or(result.picked)
 }

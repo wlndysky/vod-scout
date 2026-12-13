@@ -72,6 +72,7 @@ fn draft_provider(db: &Store, saved_id: Option<i64>, connection: Connection<'_>)
             format,
             auth,
             region: region.into(),
+            incarnation: String::new(),
         },
         key,
         client: client()?,

@@ -1,3 +1,4 @@
+@id	language.name	Bahasa Indonesia
 # Indonesian (id) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation.
 #
 # Clean-room: every entry was written from the plain meaning of the English text using ordinary
@@ -111,8 +112,6 @@
 	Delete Render Files In to Out	Hapus Berkas Render dari Masuk ke Keluar
 	Delete Tracks…	Hapus Trek…
 	Delete Transcript	Hapus Transkrip
-	Demo Footage	Rekaman Demo
-	Demo Project	Proyek Demo
 	Deselect All	Batalkan Semua Pilihan
 	Detach Proxies	Lepaskan Proksi
 	Display Mode	Mode Tampilan
@@ -466,10 +465,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Tambahkan media ke proyek Anda. Letakkan berkas atau folder di mana saja di jendela, atau pilih sumber di bawah.
 	Browse files…	Telusuri berkas…
 	Movies, audio and stills from disk	Film, audio, dan gambar diam dari disk
-	Demo footage	Rekaman demo
-	Six procedural 1080p clips with sound	Enam klip prosedural 1080p dengan suara
-	Demo project	Proyek demo
-	A cut sequence with transitions, effects and music	Sekuens yang sudah dipotong dengan transisi, efek, dan musik
 	Bars and Tone	Bar dan Nada
 	SMPTE HD bars with 1 kHz reference tone	Bar SMPTE HD dengan nada referensi 1 kHz
 	Community	Komunitas
@@ -585,6 +580,7 @@
 	Create a caption track or import a caption file.	Buat trek takarir atau impor berkas takarir.
 	Create new caption track	Buat trek takarir baru
 	Import captions file…	Impor berkas takarir…
+	Import Captions…	Impor berkas takarir…
 	New {format} track	Trek {format} baru
 	Add caption at playhead	Tambah takarir di kepala putar
 	Split caption at playhead	Pisahkan takarir di kepala putar
@@ -733,6 +729,7 @@
 	Camera Angle Metadata	Metadata Sudut Kamera
 	Move source clips to Processed Clips bin	Pindahkan klip sumber ke bin Klip Terproses
 	Synchronized {n} clip group(s)	{n} grup klip disinkronkan
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} grup klip disinkronkan. {skipped} klip dibiarkan di tempatnya karena audionya tidak cocok.
 	Merged clip created	Klip gabungan dibuat
 	Multi-camera source sequence with {n} camera(s)	Sekuens sumber multi-kamera dengan {n} kamera
 	No multi-camera clip at the playhead	Tidak ada klip multi-kamera di kepala putar
@@ -1240,7 +1237,6 @@
 	Delete Arrangement	Hapus Susunan
 	Drop media here to create sequence.	Letakkan media di sini untuk membuat sekuens.
 	Double-click a sequence in the Project panel to open it here.	Klik ganda sekuens di panel Proyek untuk membukanya di sini.
-	Open Demo Project	Buka Proyek Demo
 	Insert and overwrite sequences as nests or individual clips	Sisipkan dan timpa sekuens sebagai sarang atau klip individual
 	Snap in Timeline (S)	Snap di Linimasa (S)
 	Caption track options	Opsi trek takarir
@@ -3717,3 +3713,9 @@
 	Toggle Color Grading Section	Aktifkan/Nonaktifkan Bagian Gradasi Warna
 	Color Grading Section	Bagian Gradasi Warna
 	Read Video Scopes	Baca Skop Video
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 pass, target 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 pass, target 35 Mbps, AAC 320 kbps

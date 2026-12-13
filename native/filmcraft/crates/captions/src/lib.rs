@@ -12,8 +12,10 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
 pub mod burn;
+mod vod_endings;
 
 pub use craft_captions::*;
+pub use vod_endings::{vod_display_text, vod_srt_text};
 
 use filmcraft_project::{Caption, CaptionFormat, CaptionTrack, ClipId, TrackId};
 
@@ -61,21 +63,58 @@ pub fn track_from_document(doc: &Document, id: TrackId, name: &str, format: Capt
     t
 }
 
+// Older group projects predate the explicit speaker track flag.
+fn speaker_track(track: &CaptionTrack) -> bool {
+    track.stack_speakers
+        || (track.language == "zh"
+            && track.format == CaptionFormat::Subtitle
+            && matches!(track.name.as_bytes(), [b'S', b'1'..=b'8'] | b"Unknown speaker")
+            && track.captions.first().is_some_and(|c| c.speaker.as_deref().unwrap_or("Unknown speaker") == track.name))
+}
+
+/// Whether a caption track carries VOD Scout's cue-ending presentation rule.
+pub fn vod_track(track: &CaptionTrack) -> bool {
+    // Older ordinary VOD tracks stored no provenance. They were generated as Chinese subtitle
+    // tracks with the default title and stroke-only style. Either hint may have been edited.
+    track.vod_endings.unwrap_or_else(|| {
+        speaker_track(track)
+            || (track.language == "zh"
+                && track.format == CaptionFormat::Subtitle
+                && (track.name == "Subtitles" || (!track.style.background && track.style.outline == 2.5)))
+    })
+}
+
+/// Export the track as authored, with VOD endings applied when writing an SRT from a VOD track.
+pub fn document_for_export(t: &CaptionTrack, offset: filmcraft_time::Tick, format: Format) -> Document {
+    track_document(t, offset, format == Format::Srt && vod_track(t))
+}
+
+/// The VOD batch exporter knows the sequence's provenance, including older or hand-added tracks.
+pub fn vod_srt_document(t: &CaptionTrack, offset: filmcraft_time::Tick) -> Document {
+    track_document(t, offset, true)
+}
+
 /// The document for a caption track (for export). `offset` is subtracted from every time (export
 /// of a range starting later than zero).
 pub fn document_from_track(t: &CaptionTrack, offset: filmcraft_time::Tick) -> Document {
+    track_document(t, offset, false)
+}
+
+fn track_document(t: &CaptionTrack, offset: filmcraft_time::Tick, vod_endings: bool) -> Document {
     Document {
         cues: t
             .captions
             .iter()
-            .filter(|c| c.end() > offset)
-            .map(|c| Cue {
-                start: craft_captions::Tick((c.start - offset).max(filmcraft_time::Tick::ZERO).0),
-                end: craft_captions::Tick((c.end() - offset).0),
-                text: c.text.clone(),
-                speaker: c.speaker.clone(),
-                id: c.cue_id.clone(),
-                settings: c.settings.clone(),
+            .filter_map(|c| {
+                let text = if vod_endings { vod_srt_text(&c.text)? } else { std::borrow::Cow::Borrowed(c.text.as_str()) };
+                Some(Cue {
+                    start: craft_captions::Tick((c.start - offset).max(filmcraft_time::Tick::ZERO).0),
+                    end: craft_captions::Tick((c.end() - offset).0),
+                    text: text.into_owned(),
+                    speaker: c.speaker.clone(),
+                    id: c.cue_id.clone(),
+                    settings: c.settings.clone(),
+                })
             })
             .collect(),
         blocks: t.vtt_blocks.clone(),

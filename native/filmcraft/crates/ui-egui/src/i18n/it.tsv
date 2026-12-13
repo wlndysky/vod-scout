@@ -1,7 +1,8 @@
+@id	language.name	Italiano
 # Italian (it) catalog. Columns, separated by a TAB:  context <TAB> source <TAB> translation
 #
 #   context  empty          a plain UI string; `source` is the English text in the code (`tl!("…")`,
-#                           a menu label, or a name the UI translates with `i18n::t`)
+#                           a menu label, or a name the UI translates with `I18N.t`)
 #   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns;
 #            translators may reorder them. A trailing "…" (dialog commands) is kept.
 #   lines starting with # and blank lines are ignored.
@@ -104,8 +105,6 @@
 	Delete Render Files In to Out	Elimina file di rendering da attacco a stacco
 	Delete Tracks…	Elimina tracce…
 	Delete Transcript	Elimina trascrizione
-	Demo Footage	Filmati demo
-	Demo Project	Progetto demo
 	Deselect All	Deseleziona tutto
 	Detach Proxies	Scollega proxy
 	Display Mode	Modalità di visualizzazione
@@ -456,10 +455,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Aggiungi media al progetto. Trascina i file o le cartelle in un punto qualsiasi della finestra o scegli una sorgente qui sotto.
 	Browse files…	Sfoglia file…
 	Movies, audio and stills from disk	Filmati, audio e immagini fisse dal disco
-	Demo footage	Filmati demo
-	Six procedural 1080p clips with sound	Sei clip procedurali 1080p con audio
-	Demo project	Progetto demo
-	A cut sequence with transitions, effects and music	Una sequenza montata con transizioni, effetti e musica
 	Bars and Tone	Barre e tono
 	SMPTE HD bars with 1 kHz reference tone	Barre SMPTE HD con tono di riferimento a 1 kHz
 	Community	Community
@@ -575,6 +570,7 @@
 	Create a caption track or import a caption file.	Crea una traccia sottotitoli o importa un file di sottotitoli.
 	Create new caption track	Crea nuova traccia sottotitoli
 	Import captions file…	Importa file di sottotitoli…
+	Import Captions…	Importa file di sottotitoli…
 	New {format} track	Nuova traccia {format}
 	Add caption at playhead	Aggiungi sottotitolo all'indicatore di riproduzione
 	Split caption at playhead	Dividi sottotitolo all'indicatore di riproduzione
@@ -724,6 +720,7 @@
 	Camera Angle Metadata	Metadati angolo di ripresa
 	Move source clips to Processed Clips bin	Sposta le clip sorgente nel raccoglitore Clip elaborate
 	Synchronized {n} clip group(s)	{n} gruppi di clip sincronizzati
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} gruppi di clip sincronizzati. {skipped} clip lasciate ferme perché il loro audio non corrispondeva.
 	Merged clip created	Clip unita creata
 	Multi-camera source sequence with {n} camera(s)	Sequenza sorgente multicamera con {n} telecamere
 	No multi-camera clip at the playhead	Nessuna clip multicamera all'indicatore di riproduzione
@@ -1232,7 +1229,6 @@
 	Delete Arrangement	Elimina disposizione
 	Drop media here to create sequence.	Trascina qui i media per creare una sequenza.
 	Double-click a sequence in the Project panel to open it here.	Fai doppio clic su una sequenza nel pannello Progetto per aprirla qui.
-	Open Demo Project	Apri progetto demo
 	Insert and overwrite sequences as nests or individual clips	Inserisci e sovrascrivi sequenze come annidate o come clip singole
 	Snap in Timeline (S)	Aggancia nella timeline (S)
 	Caption track options	Opzioni traccia sottotitoli
@@ -3744,3 +3740,9 @@
 	Toggle Color Grading Section	Attiva/disattiva sezione di gradazione colore
 	Color Grading Section	Sezione di gradazione colore
 	Read Video Scopes	Leggi oscilloscopi video
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 passaggio, target 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 passaggio, target 35 Mbps, AAC 320 kbps

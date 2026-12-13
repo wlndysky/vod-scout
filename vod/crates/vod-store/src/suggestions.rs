@@ -64,23 +64,24 @@ impl Store {
         Ok(rows)
     }
 
-    /// Replace the version's suggestions still waiting for an answer with `fixes` (cue id, line,
-    /// reason). Answered ones stay; a fix for a cue that already has an answered one is dropped.
-    pub fn replace_suggestions(&self, transcript_id: i64, fixes: &[(i64, String, String)]) -> Result<usize> {
+    /// Replace pending suggestions for just the reviewed cues, including cues reviewed without
+    /// corrections. Answered suggestions and cues outside the review stay as they were.
+    pub fn replace_suggestions<'a>(&self, transcript_id: i64, reviewed: impl IntoIterator<Item = (i64, Option<(&'a str, &'a str)>)>) -> Result<usize> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM suggestions WHERE transcript_id = ?1 AND state = 'pending'", [transcript_id])?;
         let mut added = 0;
         {
-            let mut answered = tx.prepare("SELECT 1 FROM suggestions WHERE transcript_id = ?1 AND cue_id = ?2")?;
-            let mut belongs = tx.prepare("SELECT 1 FROM cues WHERE id = ?1 AND transcript_id = ?2")?;
-            let mut insert = tx.prepare("INSERT INTO suggestions (transcript_id, cue_id, text, reason) VALUES (?1, ?2, ?3, ?4)")?;
-            for (cue, text, reason) in fixes {
-                if answered.exists(params![transcript_id, cue])? || !belongs.exists(params![cue, transcript_id])? {
-                    continue;
+            let mut delete = tx.prepare("DELETE FROM suggestions WHERE transcript_id = ?1 AND cue_id = ?2 AND state = 'pending'")?;
+            let mut insert = tx.prepare(
+                "INSERT INTO suggestions (transcript_id, cue_id, text, reason)
+                 SELECT ?1, ?2, ?3, ?4 FROM cues WHERE id = ?2 AND transcript_id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM suggestions WHERE transcript_id = ?1 AND cue_id = ?2)",
+            )?;
+            for (cue, fix) in reviewed {
+                delete.execute(params![transcript_id, cue])?;
+                if let Some((text, reason)) = fix {
+                    added += insert.execute(params![transcript_id, cue, text, reason])?;
                 }
-                insert.execute(params![transcript_id, cue, text, reason])?;
-                added += 1;
             }
         }
         tx.commit()?;
@@ -112,10 +113,20 @@ impl Store {
         Ok(rows)
     }
 
-    /// Answer a suggestion.
-    pub fn set_suggestion(&self, id: i64, state: SuggestionState) -> Result<()> {
-        let changed = self.conn().execute("UPDATE suggestions SET state = ?2 WHERE id = ?1", params![id, state.as_str()])?;
-        if changed == 0 { Err(StoreError::NotFound) } else { Ok(()) }
+    /// Answer these suggestions in one transaction. An id outside this version fails the batch.
+    pub fn set_suggestions(&self, transcript_id: i64, ids: &[i64], state: SuggestionState) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        {
+            let mut update = tx.prepare("UPDATE suggestions SET state = ?3 WHERE transcript_id = ?1 AND id = ?2")?;
+            for id in ids {
+                if update.execute(params![transcript_id, id, state.as_str()])? == 0 {
+                    return Err(StoreError::NotFound);
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// A new version of `transcript_id` with its accepted suggestions in place, put in use.

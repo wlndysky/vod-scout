@@ -3,7 +3,7 @@
 //! dropped by loudness except digital near-silence, because streams talk over music and an energy
 //! detector would lose speech there. The models themselves return nothing for non-speech.
 
-use filmcraft_speech::vad::frame_db;
+use craft_asr::transcribe::vad::frame_db;
 
 /// 10 ms at 16 kHz.
 const FRAME: usize = crate::SAMPLE_RATE / 100;

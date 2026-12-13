@@ -311,7 +311,18 @@ pub fn import(s: &mut Session, path: &str, bytes: &[u8], format: Format, name: O
             id
         }
     };
-    let rate = s.project.sequence(seq_id).map(|q| q.settings.frame_rate).unwrap_or_default();
+    let q = s.project.sequence(seq_id);
+    let rate = q.map(|q| q.settings.frame_rate).unwrap_or_default();
+    // SCC and MCC time codes are the sequence's own: count them back from its start timecode, as
+    // `captions.export` writes them. A file that starts before it keeps its times.
+    if let Some(q) = q
+        && q.start_timecode > 0
+        && doc.labels.is_some()
+        && !doc.count_from(start_label(q))
+    {
+        let start = filmcraft_time::format_timecode_frames(q.start_timecode, rate, q.settings.drop_frame);
+        doc.warnings.push(format!("the file's time codes start before the sequence's start timecode {start}, so they count from 00:00:00:00"));
+    }
     doc.snap_to_frames(filmcraft_captions::FrameRate { num: rate.num, den: rate.den });
     let n = doc.cues.len();
     let warnings = doc.warnings.clone();
@@ -446,6 +457,12 @@ fn track_json(s: &Session, t: &CaptionTrack, index: usize) -> Value {
     })
 }
 
+/// `q`'s start timecode label read as a time ([`filmcraft_captions::label_time`]): what SCC and MCC
+/// time codes count from on export, and are counted back from on import.
+pub(crate) fn start_label(q: &filmcraft_project::Sequence) -> Tick {
+    filmcraft_captions::label_time(q.start_timecode, q.settings.frame_rate, q.settings.drop_frame)
+}
+
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_p(p, "path").ok_or_else(|| bad("captions.export", "need `path`"))?.to_string();
     let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -453,7 +470,8 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let tid = track_param(s, p).ok_or_else(|| bad("captions.export", "no caption track"))?;
     let seq = s.active_sequence().ok_or(EngineError::NoSequence)?;
     let track = seq.caption_track(tid).ok_or_else(|| bad("captions.export", "no such caption track"))?;
-    let doc: Document = filmcraft_captions::document_from_track(track, Tick::ZERO);
+    let mut doc: Document = filmcraft_captions::document_for_export(track, Tick::ZERO, format);
+    doc.start_timecode = start_label(seq); // SCC and MCC count from it
     let df = bool_p(p, "dropFrame").unwrap_or(true);
     let opts =
         filmcraft_captions::write_options(df, Some(filmcraft_captions::FrameRate { num: seq.settings.frame_rate.num, den: seq.settings.frame_rate.den }));
@@ -548,7 +566,7 @@ pub fn commands() -> Vec<CommandSpec> {
             "Caption Track Style",
             &[],
             None,
-            r##"{"track":id|"C1","font":str?,"fontStyle":str="SemiBold" (Regular, Medium, Bold…)?,"size":f32?,"color":"#rrggbb[aa]"?,"background":bool?,"backgroundColor":"#rrggbbaa"?,"align":"left|center|right"?,"anchor":"top|middle|bottom"?,"margin":0..0.45 (fraction of frame height)?,"lineSpacing":f32?,"outline":f32?,"outlineColor":str?,"reset":bool?}"##,
+            r##"{"track":id|"C1","font":str?,"fontStyle":str="SemiBold" (Regular, Medium, Bold…)?,"size":f32?,"color":"#rrggbb[aa]"?,"background":bool?,"backgroundColor":"#rrggbbaa"?,"align":"left|center|right"?,"anchor":"top|middle|bottom"?,"margin":0..0.45 (fraction of frame height)?,"lineSpacing":f32?,"outline":f32?,"outlineColor":str?,"offset":[x,y] (fractions of frame width and height, nudge from the anchored position)?,"reset":bool?}"##,
             has_caption_track,
             |s, p| {
                 let tid = track_param(s, p).ok_or_else(|| {
@@ -597,6 +615,12 @@ pub fn commands() -> Vec<CommandSpec> {
                     }
                     if let Some(v) = f64_p(&p, "lineSpacing") {
                         y.line_spacing = (v as f32).clamp(0.8, 4.0);
+                    }
+                    if let Some(a) = p.get("offset").and_then(|v| v.as_array())
+                        && let [x, yy] = a.as_slice()
+                        && let (Some(x), Some(yy)) = (x.as_f64(), yy.as_f64())
+                    {
+                        y.offset = [(x as f32).clamp(-1.0, 1.0), (yy as f32).clamp(-1.0, 1.0)];
                     }
                     match str_p(&p, "align") {
                         Some("left") => y.align = CaptionAlign::Left,
@@ -772,6 +796,12 @@ pub fn commands() -> Vec<CommandSpec> {
             let applied = s.edit_sequence("Move Captions", |q, _, _| Ok(edit::captions::move_captions(q, &ids, d)?))?;
             Ok(json!({"applied": applied.0}))
         }),
+        spec("captions.retrack", "Move Caption to Another Track", &[], None, r#"{"caption":id,"track":id}"#, has_captions, |s, p| {
+            let id = ClipId(u64_p(p, "caption").ok_or_else(|| bad("captions.retrack", "need `caption`"))?);
+            let track = TrackId(u64_p(p, "track").ok_or_else(|| bad("captions.retrack", "need `track`"))?);
+            s.edit_sequence("Move Caption to Another Track", |q, _, _| Ok(edit::captions::retrack_caption(q, id, track)?))?;
+            Ok(json!({"caption": id.0, "track": track.0}))
+        }),
         spec("captions.duplicate", "Duplicate Captions", &[], None, r#"{"captions":[id]?,"delta":ticks|"deltaFrames":i64}"#, has_captions, |s, p| {
             // Option-drag in the Timeline: copies `delta` later (or earlier) on their own
             // tracks, overwriting what is there; the originals stay
@@ -814,23 +844,40 @@ pub fn commands() -> Vec<CommandSpec> {
             let ids = caption_ids(s, p);
             delete(s, &ids, bool_p(p, "ripple").unwrap_or(false))
         }),
-        spec("captions.select", "Select Captions", &[], None, r#"{"captions":[id],"add":bool?}"#, has_seq, |s, p| {
-            let ids: Vec<ClipId> =
-                p.get("captions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).map(ClipId).collect()).unwrap_or_default();
-            let seq = s.active_sequence().ok_or(EngineError::NoSequence)?;
-            let ids: Vec<ClipId> = ids.into_iter().filter(|c| seq.find_caption(*c).is_some()).collect();
-            if bool_p(p, "add").unwrap_or(false) {
-                for c in ids {
-                    if !s.state.caption_selection.contains(&c) {
-                        s.state.caption_selection.push(c);
+        spec(
+            "captions.select",
+            "Select Captions",
+            &[],
+            None,
+            r#"{"captions":[id],"add":bool?,"toggle":bool? (a selected caption leaves the selection, another joins it; other captions and clips stay)}"#,
+            has_seq,
+            |s, p| {
+                let ids: Vec<ClipId> =
+                    p.get("captions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).map(ClipId).collect()).unwrap_or_default();
+                let seq = s.active_sequence().ok_or(EngineError::NoSequence)?;
+                let ids: Vec<ClipId> = ids.into_iter().filter(|c| seq.find_caption(*c).is_some()).collect();
+                if bool_p(p, "toggle").unwrap_or(false) {
+                    for c in ids {
+                        match s.state.caption_selection.iter().position(|x| *x == c) {
+                            Some(i) => {
+                                s.state.caption_selection.remove(i);
+                            }
+                            None => s.state.caption_selection.push(c),
+                        }
                     }
+                } else if bool_p(p, "add").unwrap_or(false) {
+                    for c in ids {
+                        if !s.state.caption_selection.contains(&c) {
+                            s.state.caption_selection.push(c);
+                        }
+                    }
+                } else {
+                    s.state.caption_selection = ids;
+                    s.state.selection.clear();
                 }
-            } else {
-                s.state.caption_selection = ids;
-                s.state.selection.clear();
-            }
-            Ok(json!({"captions": s.state.caption_selection.iter().map(|c| c.0).collect::<Vec<_>>()}))
-        }),
+                Ok(json!({"captions": s.state.caption_selection.iter().map(|c| c.0).collect::<Vec<_>>()}))
+            },
+        ),
         spec("captions.goTo", "Go to Caption", &[], None, r#"{"caption":id}"#, has_captions, |s, p| {
             let id = one_caption(s, p, "captions.goTo")?;
             let start = s.active_sequence().and_then(|q| q.find_caption(id)).map(|(_, c)| c.start).ok_or(EngineError::Edit(edit::EditError::NoItem(id)))?;

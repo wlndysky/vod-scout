@@ -1,4 +1,4 @@
-# Scan a release file for machine-specific strings before it is published (doc 15, §4).
+# Scan a release file for machine-specific strings before it is published.
 # Fails (exit 1) when any pattern matches in either the ASCII or the UTF-16LE reading of the file.
 #
 #   ./scripts/scan-release.ps1 -Path dist/vod-scout.exe
@@ -30,7 +30,10 @@ $pathPatterns.AddRange([string[]]@(
     '[\\/]Users[\\/]',          # a Windows user folder
     '[\\/]home[\\/]',           # a Unix home folder
     '\.cargo[\\/]',             # the cargo home (registry and git checkouts)
-    '\.rustup[\\/]'             # the rustup toolchains
+    '\.rustup[\\/]',
+    'rustlib\\src\\',
+    '[\\/][^\\/\s]+\.pdb\b',
+    '(?<![A-Za-z0-9])[A-Za-z]:/(?!/)[A-Za-z0-9_.-]+/'
 ))
 
 # Identity patterns: applied to the whole file.
@@ -47,10 +50,7 @@ if (Test-Path -LiteralPath $AllowFile) {
 }
 
 function Show-Hit([string]$file, [string]$reading, [string]$pattern, [string]$text, [int]$index) {
-    $start = [Math]::Max(0, $index - 40)
-    $context = $text.Substring($start, [Math]::Min(120, $text.Length - $start))
-    $context = ($context -replace '[^\x20-\x7E]', '.')
-    Write-Output ("LEAK  {0}  {1}  [{2}]  ...{3}..." -f $file, $reading, $pattern, $context)
+    Write-Output ("LEAK  {0}  {1}  offset {2}" -f $file, $reading, $index)
     $script:hits++
 }
 

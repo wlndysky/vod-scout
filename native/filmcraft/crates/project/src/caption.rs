@@ -96,6 +96,10 @@ pub struct CaptionStyle {
     /// Font style within the family (`Regular`, `Medium`, `SemiBold`, `Bold Italic`…), resolved
     /// like graphic text: the nearest weight when the family has no face of that name.
     pub font_style: String,
+    /// Free nudge from where align + anchor + margin put the block, as fractions of the frame
+    /// width and height (0, 0 = the anchored position). The block always stays inside the frame.
+    #[serde(default)]
+    pub offset: [f32; 2],
 }
 
 impl Default for CaptionStyle {
@@ -113,6 +117,7 @@ impl Default for CaptionStyle {
             outline: 0.0,
             outline_color: [0, 0, 0, 255],
             font_style: "SemiBold".into(),
+            offset: [0.0, 0.0],
         }
     }
 }
@@ -161,6 +166,12 @@ pub struct CaptionTrack {
     pub language: String,
     #[serde(default)]
     pub style: CaptionStyle,
+    /// Automatically separate simultaneous dialogue on speaker tracks during rendering.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stack_speakers: bool,
+    /// VOD Scout cue-ending presentation. `None` identifies older tracks without provenance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vod_endings: Option<bool>,
     /// Track output (eye): shown in the Program monitor and burned in on export.
     pub enabled: bool,
     pub locked: bool,
@@ -186,6 +197,8 @@ impl CaptionTrack {
             format,
             language: "en".into(),
             style: CaptionStyle::default(),
+            stack_speakers: false,
+            vod_endings: Some(false),
             enabled: true,
             locked: false,
             sync_lock: true,

@@ -1,3 +1,4 @@
+@id	language.name	Français
 # French (fr) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation.
 #
 # Clean-room: every entry was written from the plain meaning of the English text using ordinary
@@ -106,8 +107,6 @@
 	Delete Render Files In to Out	Supprimer les fichiers de rendu de l'entrée à la sortie
 	Delete Tracks…	Supprimer des pistes…
 	Delete Transcript	Supprimer la transcription
-	Demo Footage	Rushes de démonstration
-	Demo Project	Projet de démonstration
 	Deselect All	Tout désélectionner
 	Detach Proxies	Dissocier les proxys
 	Display Mode	Mode d'affichage
@@ -461,10 +460,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Ajoutez des médias à votre projet. Déposez des fichiers ou des dossiers n'importe où dans la fenêtre ou choisissez une source ci-dessous.
 	Browse files…	Parcourir les fichiers…
 	Movies, audio and stills from disk	Films, audio et images fixes depuis le disque
-	Demo footage	Rushes de démonstration
-	Six procedural 1080p clips with sound	Six clips procéduraux 1080p avec son
-	Demo project	Projet de démonstration
-	A cut sequence with transitions, effects and music	Une séquence montée avec transitions, effets et musique
 	Bars and Tone	Barres et tonalité
 	SMPTE HD bars with 1 kHz reference tone	Barres SMPTE HD avec tonalité de référence à 1 kHz
 	Community	Communauté
@@ -580,6 +575,7 @@
 	Create a caption track or import a caption file.	Créez une piste de sous-titres ou importez un fichier de sous-titres.
 	Create new caption track	Créer une piste de sous-titres
 	Import captions file…	Importer un fichier de sous-titres…
+	Import Captions…	Importer un fichier de sous-titres…
 	New {format} track	Nouvelle piste {format}
 	Add caption at playhead	Ajouter un sous-titre à la tête de lecture
 	Split caption at playhead	Scinder le sous-titre à la tête de lecture
@@ -728,6 +724,7 @@
 	Camera Angle Metadata	Métadonnées d'angle de caméra
 	Move source clips to Processed Clips bin	Déplacer les clips source dans le chutier Clips traités
 	Synchronized {n} clip group(s)	{n} groupe(s) de clips synchronisé(s)
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} groupe(s) de clips synchronisé(s). {skipped} clip(s) laissé(s) en place, car leur audio ne correspondait pas.
 	Merged clip created	Clip fusionné créé
 	Multi-camera source sequence with {n} camera(s)	Séquence source multicaméra avec {n} caméra(s)
 	No multi-camera clip at the playhead	Aucun clip multicaméra à la tête de lecture
@@ -1235,7 +1232,6 @@
 	Delete Arrangement	Supprimer la disposition
 	Drop media here to create sequence.	Déposez des médias ici pour créer une séquence.
 	Double-click a sequence in the Project panel to open it here.	Double-cliquez sur une séquence dans le panneau Projet pour l'ouvrir ici.
-	Open Demo Project	Ouvrir le projet de démonstration
 	Insert and overwrite sequences as nests or individual clips	Insérer et écraser des séquences en tant que séquences imbriquées ou clips individuels
 	Snap in Timeline (S)	Magnétisme dans la timeline (S)
 	Caption track options	Options de la piste de sous-titres
@@ -3775,3 +3771,9 @@
 	Toggle Color Grading Section	Activer ou désactiver une section d’étalonnage
 	Color Grading Section	Section d’étalonnage
 	Read Video Scopes	Lire les oscilloscopes vidéo
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 passe, cible 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 passe, cible 35 Mbps, AAC 320 kbps

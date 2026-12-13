@@ -1,3 +1,4 @@
+@id	language.name	Português (Brasil)
 # Brazilian Portuguese (pt-br) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation.
 #
 # Clean-room: every entry was written from the plain meaning of the English text using ordinary
@@ -108,8 +109,6 @@
 	Delete Render Files In to Out	Excluir arquivos de renderização da entrada à saída
 	Delete Tracks…	Excluir faixas…
 	Delete Transcript	Excluir transcrição
-	Demo Footage	Clipes de demonstração
-	Demo Project	Projeto de demonstração
 	Deselect All	Desmarcar tudo
 	Detach Proxies	Desanexar proxies
 	Display Mode	Modo de exibição
@@ -463,10 +462,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Adicione mídia ao projeto. Solte arquivos ou pastas em qualquer lugar da janela ou escolha uma origem abaixo.
 	Browse files…	Procurar arquivos…
 	Movies, audio and stills from disk	Filmes, áudio e imagens estáticas do disco
-	Demo footage	Clipes de demonstração
-	Six procedural 1080p clips with sound	Seis clipes procedurais 1080p com som
-	Demo project	Projeto de demonstração
-	A cut sequence with transitions, effects and music	Uma sequência editada com transições, efeitos e música
 	Bars and Tone	Barras e tom
 	SMPTE HD bars with 1 kHz reference tone	Barras SMPTE HD com tom de referência de 1 kHz
 	Community	Comunidade
@@ -582,6 +577,7 @@
 	Create a caption track or import a caption file.	Crie uma faixa de legendas ou importe um arquivo de legendas.
 	Create new caption track	Criar nova faixa de legendas
 	Import captions file…	Importar arquivo de legendas…
+	Import Captions…	Importar arquivo de legendas…
 	New {format} track	Nova faixa {format}
 	Add caption at playhead	Adicionar legenda no cursor de reprodução
 	Split caption at playhead	Dividir legenda no cursor de reprodução
@@ -730,6 +726,7 @@
 	Camera Angle Metadata	Metadados de ângulo de câmera
 	Move source clips to Processed Clips bin	Mover os clipes de origem para a pasta Clipes processados
 	Synchronized {n} clip group(s)	{n} grupo(s) de clipes sincronizado(s)
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} grupo(s) de clipes sincronizado(s). {skipped} clipe(s) não se moveram porque o áudio não correspondia.
 	Merged clip created	Clipe mesclado criado
 	Multi-camera source sequence with {n} camera(s)	Sequência de origem multicâmera com {n} câmera(s)
 	No multi-camera clip at the playhead	Nenhum clipe multicâmera no cursor de reprodução
@@ -1237,7 +1234,6 @@
 	Delete Arrangement	Excluir disposição
 	Drop media here to create sequence.	Solte mídia aqui para criar uma sequência.
 	Double-click a sequence in the Project panel to open it here.	Clique duas vezes em uma sequência no painel Projeto para abri-la aqui.
-	Open Demo Project	Abrir projeto de demonstração
 	Insert and overwrite sequences as nests or individual clips	Inserir e sobrescrever sequências como aninhadas ou como clipes individuais
 	Snap in Timeline (S)	Encaixar na linha do tempo (S)
 	Caption track options	Opções da faixa de legendas
@@ -3720,3 +3716,9 @@
 	Toggle Color Grading Section	Alternar seção de gradação de cor
 	Color Grading Section	Seção de gradação de cor
 	Read Video Scopes	Ler escopos de vídeo
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 passo, destino 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 passo, destino 35 Mbps, AAC 320 kbps

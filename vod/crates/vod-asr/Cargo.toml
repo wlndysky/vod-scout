@@ -12,6 +12,8 @@ publish = false
 workspace = true
 
 [dependencies]
-filmcraft-speech = { workspace = true, features = ["download"] }
-serde = { workspace = true }
+craft-asr = { workspace = true }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { workspace = true }
+tempfile = "3"

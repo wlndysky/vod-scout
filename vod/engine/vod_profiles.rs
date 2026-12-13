@@ -71,6 +71,7 @@ pub struct VodProviderProfile {
     pub active: bool,
     /// The user confirmed sending recording text to the service as it is now.
     pub confirmed: bool,
+    pub incarnation: String,
 }
 
 /// Exactly the non-secret destination shown in the transcript consent dialog.
@@ -85,4 +86,6 @@ pub struct ProviderDestination {
     pub format: ProviderFormat,
     pub auth: ProviderAuth,
     pub region: String,
+    #[serde(default)]
+    pub incarnation: String,
 }

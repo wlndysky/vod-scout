@@ -1,3 +1,4 @@
+@id	language.name	한국어
 # Korean (ko) catalog. Columns, separated by a TAB:  context <TAB> source <TAB> translation
 # (format documented in the header of es.tsv).
 #
@@ -63,7 +64,6 @@
 	59.94 fps Non Drop-Frame	59.94 fps 논드롭 프레임
 	A boxed label with a round pointer; move the label and the pointer follows.	둥근 포인터가 있는 상자 레이블. 레이블을 옮기면 포인터가 따라갑니다.
 	A clean-room, pure-Rust non-linear video editor. Part of the ArtCraft family.	클린룸 방식의 순수 Rust 비선형 비디오 편집기. ArtCraft 제품군의 일부입니다.
-	A cut sequence with transitions, effects and music	전환, 효과, 음악이 포함된 편집 시퀀스
 	A file dialog is already open	파일 대화상자가 이미 열려 있습니다
 	A news-style line that crawls in from the right and leaves at the left.	오른쪽에서 흘러 들어와 왼쪽으로 사라지는 뉴스형 자막.
 	A rounded tag that fits its text, with a status dot.	텍스트에 맞는 둥근 태그와 상태 점.
@@ -862,10 +862,6 @@
 	Deleted preset “{active}”	사전 설정 “{active}” 삭제됨
 	Deleted {n} file(s), {size}.	파일 {n}개 삭제됨, {size}.
 	Delete…	삭제…
-	Demo Footage	데모 푸티지
-	Demo footage	데모 푸티지
-	Demo Project	데모 프로젝트
-	Demo project	데모 프로젝트
 	DeNoise	노이즈 제거
 	Denoise	노이즈 제거
 	Depth	깊이
@@ -1494,6 +1490,7 @@
 	Import a preset file…	사전 설정 파일 가져오기…
 	Import as Image Sequence	이미지 시퀀스로 가져오기
 	Import captions file…	자막 파일 가져오기…
+	Import Captions…	자막 파일 가져오기…
 	Import From	가져오기 위치
 	Import from Media Browser	미디어 브라우저에서 가져오기
 	Import Image Sequence…	이미지 시퀀스 가져오기…
@@ -2161,7 +2158,6 @@
 	Open a sequence to work with captions	자막 작업을 하려면 시퀀스를 여세요
 	Open Air	야외
 	Open Bin	빈 열기
-	Open Demo Project	데모 프로젝트 열기
 	Open in New Tab	새 탭에서 열기
 	Open in New Window	새 창에서 열기
 	Open in new window	새 창에서 열기
@@ -2885,7 +2881,6 @@
 	Simplify Sequence…	시퀀스 단순화…
 	Single-band Compressor	단일 대역 컴프레서
 	Sinusoidal	사인파
-	Six procedural 1080p clips with sound	사운드 포함 절차적 1080p 클립 6개
 	Size	크기
 	Size / Opacity	크기/불투명도
 	Skew	기울이기
@@ -3101,6 +3096,7 @@
 	Synchronize Clips	클립 동기화
 	Synchronize Point	동기화 지점
 	Synchronized {n} clip group(s)	클립 그룹 {n}개 동기화됨
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	클립 그룹 {n}개 동기화됨. 오디오가 일치하지 않아 클립 {skipped}개는 제자리에 남음.
 	Synchronize…	동기화…
 	Synthetic	합성
 	System Compatibility Report	시스템 호환성 보고서
@@ -3738,3 +3734,9 @@
 	Toggle Color Grading Section	색 보정 섹션 전환
 	Color Grading Section	색 보정 섹션
 	Read Video Scopes	비디오 스코프 읽기
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p 풀 HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1패스, 목표 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1패스, 목표 35 Mbps, AAC 320 kbps

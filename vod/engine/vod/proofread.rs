@@ -6,9 +6,11 @@
 use super::{data, target};
 use crate::commands::bad;
 use crate::{Result, Session};
+use filmcraft_export::{Progress, Report};
 use serde_json::{Value, json};
+use std::collections::{HashMap, hash_map::Entry};
 use std::sync::atomic::Ordering::Relaxed;
-use vod_store::{NumberedCue, Store, SuggestionState};
+use vod_store::{NumberedCue, Store, StoreError, SuggestionState};
 
 /// Requests in flight at once.
 const PARALLEL: usize = 3;
@@ -60,53 +62,53 @@ fn windows(cues: &[NumberedCue]) -> Vec<&[NumberedCue]> {
     out
 }
 
-/// One window's corrections: (cue id, line, reason).
-fn window(
-    provider: &crate::vod_provider::ResolvedProvider,
-    cues: &[NumberedCue],
-    halted: &(dyn Fn() -> bool + Sync),
-) -> std::result::Result<Vec<(i64, String, String)>, String> {
+type Fixes = HashMap<i64, (String, String)>;
+
+/// One window's corrections, keyed by cue id.
+fn window(provider: &crate::vod_provider::ResolvedProvider, cues: &[NumberedCue], halted: &(dyn Fn() -> bool + Sync)) -> std::result::Result<Fixes, String> {
     let ids: Vec<(u64, &str)> = cues.iter().filter_map(|n| u64::try_from(n.id).ok().map(|id| (id, n.cue.text.as_str()))).collect();
     let result = crate::vod_provider::proofread(provider, &ids, halted)?;
-    let mut out = Vec::new();
+    let mut out = Fixes::new();
     for fix in result["fixes"].as_array().into_iter().flatten().take(cues.len()) {
         let Some(id) = fix["id"].as_i64() else { continue };
         let Some(cue) = cues.iter().find(|n| n.id == id) else { continue };
-        if out.iter().any(|(seen, _, _)| *seen == id) {
-            continue;
-        }
-        if let Some((text, reason)) = checked(&cue.cue.text, fix) {
-            out.push((id, text, reason));
+        if let Entry::Vacant(entry) = out.entry(id)
+            && let Some(fix) = checked(&cue.cue.text, fix)
+        {
+            entry.insert(fix);
         }
     }
     Ok(out)
 }
 
-/// Proofread `version` and store the suggestions. A window that fails is skipped; only when every
-/// window fails is the run an error. Returns how many suggestions are waiting.
+/// Proofread this version, refreshing only successful windows. All-failed and cancelled runs
+/// leave the previous suggestions alone.
 fn run(
     db: &Store,
     version: i64,
     cues: &[NumberedCue],
-    progress: &filmcraft_export::Progress,
-    provider: &crate::vod_provider::ResolvedProvider,
-) -> std::result::Result<usize, String> {
+    progress: &Progress,
+    request: impl Fn(&[NumberedCue]) -> std::result::Result<Fixes, String> + Sync,
+) -> std::result::Result<Report, String> {
     use std::sync::Mutex;
     use std::sync::atomic::AtomicUsize;
     let parts = windows(cues);
     progress.total.store(parts.len() as u64, Relaxed);
     let next = AtomicUsize::new(0);
-    let fixes: Mutex<Vec<(i64, String, String)>> = Mutex::new(Vec::new());
-    let failed: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let halted = || progress.cancel.load(Relaxed);
+    let results = Mutex::new((Vec::new(), 0usize, None));
     std::thread::scope(|scope| {
         for _ in 0..PARALLEL.min(parts.len()) {
             scope.spawn(|| {
                 while !progress.cancel.load(Relaxed) {
-                    let Some(part) = parts.get(next.fetch_add(1, Relaxed)) else { break };
-                    match window(provider, part, &halted) {
-                        Ok(f) => fixes.lock().unwrap_or_else(|e| e.into_inner()).extend(f),
-                        Err(e) => failed.lock().unwrap_or_else(|e| e.into_inner()).push(e),
+                    let Some(&part) = parts.get(next.fetch_add(1, Relaxed)) else { break };
+                    let outcome = request(part);
+                    let (successful, failed, first_error) = &mut *results.lock().unwrap_or_else(|e| e.into_inner());
+                    match outcome {
+                        Ok(fixes) => successful.push((part, fixes)),
+                        Err(e) => {
+                            *failed += 1;
+                            first_error.get_or_insert(e);
+                        }
                     }
                     progress.done.fetch_add(1, Relaxed);
                 }
@@ -116,14 +118,22 @@ fn run(
     if progress.cancel.load(Relaxed) {
         return Err("cancelled".into());
     }
-    let failed = failed.into_inner().unwrap_or_else(|e| e.into_inner());
-    if failed.len() == parts.len()
-        && let Some(e) = failed.into_iter().next()
+    let (successful, failed, first_error) = results.into_inner().unwrap_or_else(|e| e.into_inner());
+    let checked = successful.len();
+    if checked == 0
+        && let Some(error) = first_error
     {
-        return Err(e);
+        return Err(error);
     }
-    let fixes = fixes.into_inner().unwrap_or_else(|e| e.into_inner());
-    db.replace_suggestions(version, &fixes).map_err(|e| e.to_string())
+    let reviewed = successful
+        .iter()
+        .flat_map(|(part, fixes)| part.iter().map(move |cue| (cue.id, fixes.get(&cue.id).map(|(text, reason)| (text.as_str(), reason.as_str())))));
+    let added = db.replace_suggestions(version, reviewed).map_err(|e| e.to_string())?;
+    let mut report = Report { frames: added as u64, ..Default::default() };
+    if failed != 0 {
+        report.warnings.push(format!("Proofreading partly complete: sections checked {checked}, failed {failed}; lines to check from this run: {added}"));
+    }
+    Ok(report)
 }
 
 /// `vod.proofread {item?, consent, destination}`: proofread the subtitles in use in the background.
@@ -145,14 +155,15 @@ pub(super) fn proofread(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let provider = crate::vod_provider::resolve_consent(&db, &destination).map_err(|e| bad(CMD, e))?;
     let id = s.jobs.iter().map(|j| j.id).max().unwrap_or(0) + 1;
-    let job = crate::Job { id, label: "AI proofreading".into(), progress: Default::default(), result: Default::default() };
+    let job = crate::Job::new(id, "AI proofreading".into(), crate::JobKind::Other);
     let (progress, result) = (job.progress.clone(), job.result.clone());
     let work = move || {
-        let outcome = run(&db, version, &cues, &progress, &provider);
+        let halted = || progress.cancel.load(Relaxed);
+        let outcome = run(&db, version, &cues, &progress, |part| window(&provider, part, &halted));
         if let Err(e) = &outcome {
             *progress.error.lock().unwrap_or_else(|x| x.into_inner()) = Some(e.clone());
         }
-        *result.lock().unwrap_or_else(|x| x.into_inner()) = Some(outcome.map(|n| filmcraft_export::Report { frames: n as u64, ..Default::default() }));
+        *result.lock().unwrap_or_else(|x| x.into_inner()) = Some(outcome);
         progress.finished.store(true, Relaxed);
     };
     let work = crate::export_tools::guard_job(job.progress.clone(), job.result.clone(), work);
@@ -180,6 +191,11 @@ pub(super) fn poll(s: &mut Session) {
         s.vod_proofreads.remove(i);
         s.vod_epoch += 1;
         match outcome {
+            Some(Ok(r)) if !r.warnings.is_empty() => {
+                for warning in r.warnings {
+                    s.toast(warning);
+                }
+            }
             Some(Ok(r)) if r.frames == 0 => s.toast("Proofreading complete: nothing to correct"),
             Some(Ok(r)) => s.toast(format!("Proofreading complete: {} lines to check", r.frames)),
             Some(Err(e)) if e == "cancelled" => {}
@@ -209,14 +225,32 @@ pub(super) fn set(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "vod.suggestion.set";
     let item = target(s, p)?;
     let id = p["id"].as_i64().ok_or_else(|| bad(CMD, "need suggestion `id`"))?;
-    let state = p["state"].as_str().and_then(SuggestionState::parse).ok_or_else(|| bad(CMD, "state is pending, accepted or ignored"))?;
-    let (db, version) = current(s, item, CMD)?;
-    if !db.suggestions(version).is_ok_and(|rows| rows.iter().any(|r| r.id == id)) {
-        return Err(bad(CMD, "suggestion not found for the subtitles in use"));
-    }
-    db.set_suggestion(id, state).map_err(|e| bad(CMD, e.to_string()))?;
-    s.vod_epoch += 1;
+    let state = set_states(s, item, CMD, p, &[id])?;
     Ok(json!({"item": item.0, "id": id, "state": state.as_str()}))
+}
+
+/// `vod.suggestions.set {item?, ids, state}`: answer all selected suggestions together.
+pub(super) fn set_batch(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "vod.suggestions.set";
+    let item = target(s, p)?;
+    let ids = p["ids"]
+        .as_array()
+        .and_then(|ids| ids.iter().map(Value::as_i64).collect::<Option<Vec<_>>>())
+        .filter(|ids| !ids.is_empty())
+        .ok_or_else(|| bad(CMD, "need suggestion `ids` (a non-empty list of integers)"))?;
+    let state = set_states(s, item, CMD, p, &ids)?;
+    Ok(json!({"item": item.0, "ids": ids, "state": state.as_str()}))
+}
+
+fn set_states(s: &mut Session, item: filmcraft_project::ItemId, cmd: &str, p: &Value, ids: &[i64]) -> Result<SuggestionState> {
+    let state = p["state"].as_str().and_then(SuggestionState::parse).ok_or_else(|| bad(cmd, "state is pending, accepted or ignored"))?;
+    let (db, version) = current(s, item, cmd)?;
+    db.set_suggestions(version, ids, state).map_err(|e| match e {
+        StoreError::NotFound => bad(cmd, "suggestion not found for the subtitles in use"),
+        other => bad(cmd, other.to_string()),
+    })?;
+    s.vod_epoch += 1;
+    Ok(state)
 }
 
 /// `vod.suggestions.apply {item?}`: a new subtitle version with the accepted suggestions, put in use.

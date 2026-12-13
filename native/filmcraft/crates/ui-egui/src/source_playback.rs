@@ -18,6 +18,7 @@ pub struct SourcePlayback {
     item: Option<ItemId>,
     shown: Tick,
     range_start: Option<Tick>,
+    audition: bool,
     failure: Arc<Mutex<Option<String>>>,
 }
 
@@ -73,15 +74,14 @@ impl FilmcraftApp {
             return Err("Audition range is outside the source".into());
         }
         self.session.execute("source.open", json!({"item":item.0})).map_err(|e| e.to_string())?;
-        let looping = std::mem::take(&mut self.source_playback.clock.looping);
-        let result = self.start_source_playback(Some(start), Some(end), 1.0);
-        if result.is_err() {
-            self.source_playback.clock.looping = looping;
-        }
-        result
+        self.start_source_run(Some(start), Some(end), 1.0, true)
     }
 
     fn start_source_playback(&mut self, start: Option<Tick>, stop: Option<Tick>, speed: f64) -> Result<(), String> {
+        self.start_source_run(start, stop, speed, false)
+    }
+
+    fn start_source_run(&mut self, start: Option<Tick>, stop: Option<Tick>, speed: f64, audition: bool) -> Result<(), String> {
         let item = self.session.state.source_item.ok_or("Open a media file in the Source monitor first")?;
         let view = source_view(&self.session, item).ok_or("Source item is unavailable")?;
         let pi = self.session.project.item(view.media).ok_or("Source playback currently supports media files, subclips and sequences")?;
@@ -99,7 +99,7 @@ impl FilmcraftApp {
         }
         let looping = self.source_playback.clock.looping;
         let range = view.selected_range();
-        if looping && range.duration.0 <= 0 {
+        if looping && !audition && range.duration.0 <= 0 {
             return Err("Source marked range is empty".into());
         }
         let first = if looping { range.start } else { view.start };
@@ -114,6 +114,7 @@ impl FilmcraftApp {
         self.session.execute("source.setPlayhead", json!({"time": time.0})).map_err(|e| e.to_string())?;
         let time = self.session.state.source_playhead;
         self.source_playback.range_start = start;
+        self.source_playback.audition = audition;
         self.source_playback.run_id = self.source_playback.run_id.wrapping_add(1);
         self.source_playback.item = Some(item);
         self.source_playback.shown = time;
@@ -345,7 +346,7 @@ impl FilmcraftApp {
         let range = view.selected_range();
         let end = clock.stop_at.unwrap_or_else(|| if clock.looping { range.end() } else { view.end }).min(view.end);
         let ended = next >= end;
-        if ended && clock.looping {
+        if ended && clock.looping && !self.source_playback.audition {
             let start = self.source_playback.range_start.unwrap_or(range.start).max(view.start);
             if let Err(e) = self.session.execute("source.setPlayhead", json!({"time":start.0})) {
                 self.stop_source();

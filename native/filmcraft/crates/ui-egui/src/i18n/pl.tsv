@@ -1,3 +1,4 @@
+@id	language.name	Polski
 # Polish (pl) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation.
 #
 # Clean-room: every entry was written from the plain meaning of the English label using ordinary
@@ -98,8 +99,6 @@
 	Delete Render Files In to Out	Usuń pliki renderowania od wejścia do wyjścia
 	Delete Tracks…	Usuń ścieżki…
 	Delete Transcript	Usuń transkrypcję
-	Demo Footage	Materiał demonstracyjny
-	Demo Project	Projekt demonstracyjny
 	Deselect All	Usuń zaznaczenie wszystkiego
 	Detach Proxies	Odłącz proxy
 	Display Mode	Tryb wyświetlania
@@ -449,10 +448,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Dodaj multimedia do projektu. Upuść pliki lub foldery w dowolnym miejscu okna lub wybierz źródło poniżej.
 	Browse files…	Przeglądaj pliki…
 	Movies, audio and stills from disk	Filmy, audio i zdjęcia z dysku
-	Demo footage	Materiał demonstracyjny
-	Six procedural 1080p clips with sound	Sześć proceduralnych klipów 1080p z dźwiękiem
-	Demo project	Projekt demonstracyjny
-	A cut sequence with transitions, effects and music	Zmontowana sekwencja z przejściami, efektami i muzyką
 	Bars and Tone	Pasy i ton
 	SMPTE HD bars with 1 kHz reference tone	Pasy SMPTE HD z tonem odniesienia 1 kHz
 	Community	Społeczność
@@ -568,6 +563,7 @@
 	Create a caption track or import a caption file.	Utwórz ścieżkę napisów lub zaimportuj plik napisów.
 	Create new caption track	Utwórz nową ścieżkę napisów
 	Import captions file…	Importuj plik napisów…
+	Import Captions…	Importuj plik napisów…
 	New {format} track	Nowa ścieżka {format}
 	Add caption at playhead	Dodaj napis w miejscu głowicy
 	Split caption at playhead	Podziel napis w miejscu głowicy
@@ -712,6 +708,7 @@
 	Camera Angle Metadata	Metadane kąta kamery
 	Move source clips to Processed Clips bin	Przenieś klipy źródłowe do kosza „Przetworzone klipy”
 	Synchronized {n} clip group(s)	Zsynchronizowano grupy klipów: {n}
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	Zsynchronizowano grupy klipów: {n}. Klipy pozostawione na miejscu, bo ich audio nie pasowało: {skipped}.
 	Merged clip created	Utworzono scalony klip
 	Multi-camera source sequence with {n} camera(s)	Sekwencja źródłowa z wielu kamer, kamery: {n}
 	No multi-camera clip at the playhead	Brak klipu wielokamerowego w miejscu głowicy
@@ -1220,7 +1217,6 @@
 	Delete Arrangement	Usuń układ
 	Drop media here to create sequence.	Upuść tutaj multimedia, aby utworzyć sekwencję.
 	Double-click a sequence in the Project panel to open it here.	Kliknij dwukrotnie sekwencję w panelu Projekt, aby ją tu otworzyć.
-	Open Demo Project	Otwórz projekt demonstracyjny
 	Insert and overwrite sequences as nests or individual clips	Wstawiaj i nadpisuj sekwencje jako zagnieżdżenia lub pojedyncze klipy
 	Snap in Timeline (S)	Przyciągaj na osi czasu (S)
 	Caption track options	Opcje ścieżki napisów
@@ -3638,6 +3634,10 @@
 	Toggle Color Grading Section	Przełącz sekcję korekcji kolorów
 	Color Grading Section	Sekcja korekcji kolorów
 	Read Video Scopes	Odczytaj wskaźniki wideo
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 przebieg, cel 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 przebieg, cel 35 Mbps, AAC 320 kbps
 	CQP (constant quantizer)	CQP (stały kwantyzator)
 	Quantizer (QP)	Kwantyzator (QP)
 	Multipass	Wieloprzebiegowy

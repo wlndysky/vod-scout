@@ -1,3 +1,4 @@
+@id	language.name	Čeština
 # Czech (cs) catalog. Columns separated by TAB: context <TAB> source <TAB> translation.
 #
 # Clean-room, AI-assisted translation from the meaning of English source keys using Czech desktop UI
@@ -100,8 +101,6 @@
 	Delete Render Files In to Out	Odstranit vykreslené soubory mezi vstupním a výstupním bodem
 	Delete Tracks…	Odstranit stopy…
 	Delete Transcript	Odstranit přepis
-	Demo Footage	Ukázkové záběry
-	Demo Project	Ukázkový projekt
 	Deselect All	Zrušit výběr všeho
 	Detach Proxies	Odpojit proxy soubory
 	Display Mode	Režim zobrazení
@@ -451,10 +450,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Přidejte média do projektu. Přetáhněte soubory nebo složky kamkoli do okna nebo vyberte zdroj níže.
 	Browse files…	Procházet soubory…
 	Movies, audio and stills from disk	Video, zvuk a statické obrázky z disku
-	Demo footage	Ukázkové záběry
-	Six procedural 1080p clips with sound	Šest procedurálních klipů v rozlišení 1080p se zvukem
-	Demo project	Ukázkový projekt
-	A cut sequence with transitions, effects and music	Sestříhaná sekvence s přechody, efekty a hudbou
 	Bars and Tone	Barevné pruhy a tón
 	SMPTE HD bars with 1 kHz reference tone	Pruhy SMPTE HD s referenčním tónem 1 kHz
 	Community	Komunita
@@ -570,6 +565,7 @@
 	Create a caption track or import a caption file.	Vytvořte stopu titulků nebo importujte soubor titulků.
 	Create new caption track	Vytvořit novou stopu titulků
 	Import captions file…	Importovat soubor titulků…
+	Import Captions…	Importovat soubor titulků…
 	New {format} track	Nová stopa {format}
 	Add caption at playhead	Přidat titulek na pozici přehrávací hlavy
 	Split caption at playhead	Rozdělit titulek na pozici přehrávací hlavy
@@ -714,6 +710,7 @@
 	Camera Angle Metadata	Metadata úhlu kamery
 	Move source clips to Processed Clips bin	Přesunout zdrojové klipy do přihrádky zpracovaných klipů
 	Synchronized {n} clip group(s)	Počet synchronizovaných skupin klipů: {n}
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	Počet synchronizovaných skupin klipů: {n}. Počet klipů ponechaných na místě, protože se jejich zvuk neshodoval: {skipped}.
 	Merged clip created	Sloučený klip byl vytvořen
 	Multi-camera source sequence with {n} camera(s)	Zdrojová sekvence více kamer, počet kamer: {n}
 	No multi-camera clip at the playhead	Na pozici přehrávací hlavy není klip z více kamer
@@ -1221,7 +1218,6 @@
 	Delete Arrangement	Odstranit uspořádání
 	Drop media here to create sequence.	Přetažením médií sem vytvoříte sekvenci.
 	Double-click a sequence in the Project panel to open it here.	Dvojklikem na sekvenci v panelu projektu ji zde otevřete.
-	Open Demo Project	Otevřít ukázkový projekt
 	Insert and overwrite sequences as nests or individual clips	Vkládat a přepisovat sekvence jako vnořené sekvence nebo jednotlivé klipy
 	Snap in Timeline (S)	Přichytávat na časové ose (S)
 	Caption track options	Možnosti stopy titulků
@@ -3650,6 +3646,10 @@
 	Toggle Color Grading Section	Přepnout sekci barevných úprav
 	Color Grading Section	Sekce barevných úprav
 	Read Video Scopes	Načíst videoskopy
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 průchod, cíl 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 průchod, cíl 35 Mbps, AAC 320 kbps
 	CQP (constant quantizer)	CQP (konstantní kvantizátor)
 	Quantizer (QP)	Kvantizátor (QP)
 	Multipass	Víceprůchodový

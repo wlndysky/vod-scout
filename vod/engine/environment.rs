@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use crate::Session;
+use crate::{Session, desktop_folders::Folder};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Ready,
     Missing,
-    Optional,
+    Blocked,
 }
 
 #[derive(Clone, Debug)]
@@ -37,13 +37,10 @@ pub struct EnvironmentRequest {
 }
 
 impl EnvironmentRequest {
-    pub fn from_session(s: &Session) -> Self {
-        Self {
-            projects: crate::desktop_folders::projects(s),
-            materials: crate::desktop_folders::materials(s),
-            exports: crate::desktop_folders::exports(s),
-            folder_custom: [&s.prefs.folders.projects, &s.prefs.folders.materials, &s.prefs.folders.exports].map(|p| !p.trim().is_empty()),
-        }
+    pub fn from_draft(s: &Session, paths: [&str; 3]) -> Self {
+        let exe_dir = s.desktop_exe_dir.as_deref();
+        let [projects, materials, exports] = std::array::from_fn(|i| Folder::ALL[i].resolve_draft(paths[i], exe_dir));
+        Self { projects, materials, exports, folder_custom: paths.map(|p| !p.trim().is_empty()) }
     }
 
     /// Offline checks; run on a worker thread so bounded local probes never block the UI.
@@ -54,9 +51,9 @@ impl EnvironmentRequest {
                 Some(path) => {
                     let source = if self.folder_custom[index] { "configured" } else { "beside VOD executable" };
                     let (status, detail) = inspect_folder(path);
-                    (status, source, Some(path.to_string_lossy().into_owned()), detail.into())
+                    (status, source, Some(path.to_string_lossy().into_owned()), detail)
                 }
-                None => (Status::Missing, "unknown", None, "Executable directory unavailable; cannot resolve default folder.".into()),
+                None => (Status::Blocked, "unknown", None, "Executable directory unavailable; cannot resolve default folder.".into()),
             };
             checks.push(Check {
                 id,
@@ -73,11 +70,44 @@ impl EnvironmentRequest {
     }
 }
 
-fn inspect_folder(path: &Path) -> (Status, &'static str) {
-    match path.metadata() {
-        Ok(meta) if !meta.is_dir() => (Status::Missing, "A file blocks this folder."),
-        Ok(_) if std::fs::read_dir(path).is_ok() => (Status::Ready, "Folder is readable; write access was not tested."),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Status::Missing, "Folder is missing."),
-        _ => (Status::Missing, "Folder is inaccessible."),
+fn inspect_folder(path: &Path) -> (Status, String) {
+    let meta = match path.metadata() {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return inspect_missing_folder(path),
+        Err(error) => return (Status::Blocked, format!("Folder is inaccessible: {error}")),
+    };
+    if !meta.is_dir() {
+        return (Status::Blocked, "A file blocks this folder.".into());
     }
+    if let Err(error) = std::fs::read_dir(path) {
+        return (Status::Blocked, format!("Folder cannot be read: {error}"));
+    }
+    match probe_writable(path) {
+        Ok(()) => (Status::Ready, "Folder is readable and writable.".into()),
+        Err(error) => (Status::Blocked, error),
+    }
+}
+
+/// Verify that the application can create, write and remove its own temporary file.
+pub(crate) fn probe_writable(path: &Path) -> Result<(), String> {
+    use std::io::Write;
+
+    let not_writable = |error| format!("Folder is not writable: {error}");
+    let mut probe = tempfile::Builder::new().prefix(".vod-scout-write-test-").tempfile_in(path).map_err(not_writable)?;
+    probe.write_all(b"VOD Scout folder check").map_err(not_writable)?;
+    probe.close().map_err(|error| format!("Folder is writable, but its temporary check file could not be removed: {error}"))
+}
+
+fn inspect_missing_folder(path: &Path) -> (Status, String) {
+    // Some platforms report NotFound even when a file in the parent chain blocks the path.
+    for ancestor in path.ancestors().filter(|p| !p.as_os_str().is_empty()) {
+        match ancestor.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => break,
+            Ok(meta) if meta.is_symlink() && ancestor.is_dir() => break,
+            Ok(_) => return (Status::Blocked, "A file blocks this folder.".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return (Status::Blocked, format!("Folder is inaccessible: {error}")),
+        }
+    }
+    (Status::Missing, "Folder is missing.".into())
 }

@@ -1,3 +1,4 @@
+@id	language.name	Deutsch
 # German (de) catalog. Same format as `es.tsv`: context <TAB> source <TAB> translation.
 #
 # Clean-room: every entry was written from the plain meaning of the English label using ordinary
@@ -113,8 +114,6 @@
 	Delete Render Files In to Out	Renderdateien von In bis Out löschen
 	Delete Tracks…	Spuren löschen…
 	Delete Transcript	Transkript löschen
-	Demo Footage	Demomaterial
-	Demo Project	Demoprojekt
 	Deselect All	Auswahl aufheben
 	Detach Proxies	Proxys trennen
 	Display Mode	Anzeigemodus
@@ -489,10 +488,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Füge deinem Projekt Medien hinzu. Zieh Dateien oder Ordner irgendwo ins Fenster oder wähle unten eine Quelle.
 	Browse files…	Dateien durchsuchen…
 	Movies, audio and stills from disk	Filme, Audio und Standbilder von der Festplatte
-	Demo footage	Demomaterial
-	Six procedural 1080p clips with sound	Sechs prozedural erzeugte 1080p-Clips mit Ton
-	Demo project	Demoprojekt
-	A cut sequence with transitions, effects and music	Eine geschnittene Sequenz mit Übergängen, Effekten und Musik
 	Bars and Tone	Farbbalken und Ton
 	SMPTE HD bars with 1 kHz reference tone	SMPTE-HD-Farbbalken mit 1-kHz-Referenzton
 	Community	Community
@@ -608,6 +603,7 @@
 	Create a caption track or import a caption file.	Erstelle eine Untertitelspur oder importiere eine Untertiteldatei.
 	Create new caption track	Neue Untertitelspur erstellen
 	Import captions file…	Untertiteldatei importieren…
+	Import Captions…	Untertiteldatei importieren…
 	New {format} track	Neue {format}-Spur
 	Add caption at playhead	Untertitel an Abspielposition hinzufügen
 	Split caption at playhead	Untertitel an Abspielposition teilen
@@ -756,6 +752,7 @@
 	Camera Angle Metadata	Kamerawinkel-Metadaten
 	Move source clips to Processed Clips bin	Quellclips in die Ablage „Verarbeitete Clips“ verschieben
 	Synchronized {n} clip group(s)	{n} Clipgruppe(n) synchronisiert
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	{n} Clipgruppe(n) synchronisiert. {skipped} Clip(s) bleiben, wo sie sind, weil ihr Audio nicht übereinstimmte.
 	Merged clip created	Zusammengeführter Clip erstellt
 	Multi-camera source sequence with {n} camera(s)	Mehrkamera-Quellsequenz mit {n} Kamera(s)
 	No multi-camera clip at the playhead	Kein Mehrkamera-Clip an der Abspielposition
@@ -1262,7 +1259,6 @@
 	Delete Arrangement	Anordnung löschen
 	Drop media here to create sequence.	Zieh Medien hierher, um eine Sequenz zu erstellen.
 	Double-click a sequence in the Project panel to open it here.	Doppelklick auf eine Sequenz im Projekt-Bedienfeld öffnet sie hier.
-	Open Demo Project	Demoprojekt öffnen
 	Insert and overwrite sequences as nests or individual clips	Sequenzen als verschachtelte Sequenz oder einzelne Clips einfügen und überschreiben
 	Snap in Timeline (S)	In der Timeline einrasten (S)
 	Caption track options	Optionen für Untertitelspuren
@@ -3714,3 +3710,9 @@
 	Toggle Color Grading Section	Farbgrading-Abschnitt umschalten
 	Color Grading Section	Farbgrading-Abschnitt
 	Read Video Scopes	Videoskope auslesen
+
+# Export: AV1 presets
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 Durchgang, Ziel 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 Durchgang, Ziel 35 Mbps, AAC 320 kbps

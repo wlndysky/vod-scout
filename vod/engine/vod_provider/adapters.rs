@@ -150,6 +150,9 @@ pub(super) fn body(d: &ProviderDestination, system: Option<&str>, prompt: &str, 
             if let Some(system) = system {
                 body["system"] = json!(system);
             }
+            if d.endpoint == "https://api.deepseek.com/anthropic/v1/messages" && deepseek_non_thinking(d) {
+                body["thinking"] = json!({"type":"disabled"});
+            }
             body
         }
         ProviderFormat::GoogleGenerativeAi => {
@@ -197,7 +200,7 @@ fn cut_off(format: ProviderFormat, envelope: &Value) -> bool {
     let at = |pointer: &str, value: &str| envelope.pointer(pointer).and_then(Value::as_str) == Some(value);
     match format {
         ProviderFormat::OpenAiChatCompletions => at("/choices/0/finish_reason", "length"),
-        ProviderFormat::OpenAiResponses => at("/status", "incomplete"),
+        ProviderFormat::OpenAiResponses => at("/status", "incomplete") && at("/incomplete_details/reason", "max_output_tokens"),
         ProviderFormat::AnthropicMessages => at("/stop_reason", "max_tokens"),
         ProviderFormat::GoogleGenerativeAi => at("/candidates/0/finishReason", "MAX_TOKENS"),
         ProviderFormat::AmazonBedrock => at("/stopReason", "max_tokens"),
@@ -218,6 +221,13 @@ pub(super) fn answer(format: ProviderFormat, envelope: &Value) -> Result<Reply, 
             content.to_string()
         }
         ProviderFormat::OpenAiResponses => {
+            if envelope["status"] == "incomplete" && !cut {
+                return Err(match envelope.pointer("/incomplete_details/reason").and_then(Value::as_str) {
+                    Some("content_filter") => "AI service filtered the response",
+                    _ => "AI service returned an incomplete response",
+                }
+                .into());
+            }
             let mut text = String::new();
             if let Some(items) = envelope["output"].as_array() {
                 for item in items {
@@ -228,7 +238,17 @@ pub(super) fn answer(format: ProviderFormat, envelope: &Value) -> Result<Reply, 
             }
             text
         }
-        ProviderFormat::AnthropicMessages => text_blocks(envelope["content"].as_array(), Some(("type", "text")), "text"),
+        ProviderFormat::AnthropicMessages => {
+            if envelope["stop_reason"] == "refusal" {
+                return Err("AI service filtered the response".into());
+            }
+            let blocks = envelope["content"].as_array();
+            let text = text_blocks(blocks, Some(("type", "text")), "text");
+            if !cut && text.trim().is_empty() && blocks.is_some_and(|items| items.iter().any(|item| item["type"] == "thinking")) {
+                return Err("AI provider returned reasoning without a final answer".into());
+            }
+            text
+        }
         ProviderFormat::GoogleGenerativeAi => {
             let parts = envelope.pointer("/candidates/0/content/parts").and_then(Value::as_array);
             let mut text = String::new();

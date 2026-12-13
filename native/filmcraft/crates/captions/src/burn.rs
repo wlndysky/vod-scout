@@ -6,11 +6,12 @@
 //! and rasterises it into a small premultiplied linear-light RGBA [`Overlay`] positioned in the
 //! frame. Renderers composite overlays over the finished picture.
 
+use super::{speaker_track, vod_display_text, vod_track};
 use filmcraft_color::srgb_to_linear;
 use filmcraft_project::{Caption, CaptionAlign, CaptionAnchor, CaptionStyle, CaptionTrack, Sequence};
 use filmcraft_time::Tick;
 
-use filmcraft_text::{ParagraphStyle, TextStyle, layout, render};
+use filmcraft_text::{Align, ParagraphStyle, TextStyle, layout, render};
 
 /// Caption overlays are transient render resources, not source images. Keep one cue from
 /// materialising an unbounded mask or RGBA buffer.
@@ -68,23 +69,6 @@ fn lin(c: [u8; 4]) -> [f32; 4] {
     [srgb_to_linear(c[0] as f32 / 255.0) * a, srgb_to_linear(c[1] as f32 / 255.0) * a, srgb_to_linear(c[2] as f32 / 255.0) * a, a]
 }
 
-/// Word-wrap one line to `max_w` pixels.
-fn wrap(line: &str, ts: &TextStyle, max_w: f32) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    for word in line.split(' ') {
-        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
-        if !cur.is_empty() && filmcraft_text::measure(&cand, ts) > max_w {
-            out.push(std::mem::take(&mut cur));
-            cur = word.to_string();
-        } else {
-            cur = cand;
-        }
-    }
-    out.push(cur);
-    out
-}
-
 /// Placement overrides from WebVTT cue settings.
 fn vtt_overrides(settings: &str) -> (Option<f32>, Option<CaptionAlign>) {
     let mut line = None;
@@ -114,72 +98,81 @@ fn vtt_overrides(settings: &str) -> (Option<f32>, Option<CaptionAlign>) {
 
 /// Lay out and rasterise one caption for a `w`×`h` frame.
 pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> Option<Overlay> {
+    render_track_caption(c, style, false, w, h)
+}
+
+fn render_track_caption(c: &Caption, style: &CaptionStyle, vod_endings: bool, w: usize, h: usize) -> Option<Overlay> {
     if w == 0 || h == 0 {
         return None;
     }
-    let scale = h as f32 / 1080.0;
-    let px = (style.size.clamp(4.0, MAX_CAPTION_SIZE_1080) * scale).clamp(4.0, h as f32);
-    let max_w = w as f32 * 0.9;
+    let (frame_w, frame_h) = (w as f32, h as f32);
+    let scale = frame_h / 1080.0;
+    let px = (style.size.clamp(4.0, MAX_CAPTION_SIZE_1080) * scale).clamp(4.0f32.min(frame_h), frame_h);
     let ts = caption_style(&style.font, &style.font_style, px);
-    let mut lines: Vec<String> = Vec::new();
     // (speaker names are metadata; like Premiere, they are not burned in)
-    for l in c.plain_lines() {
-        lines.extend(wrap(l.trim(), &ts, max_w));
-    }
-    lines.retain(|l| !l.is_empty());
-    if lines.is_empty() {
+    let plain = if vod_endings { vod_display_text(&c.text) } else { std::borrow::Cow::Owned(filmcraft_project::plain_text(&c.text)) };
+    let plain = plain.trim();
+    if plain.is_empty() {
         return None;
     }
     let vm = filmcraft_text::fonts::face(filmcraft_text::resolve(&ts.family, &ts.style).face).metrics(px);
-    let (asc, desc) = (vm.ascent, vm.descent);
     let lh = px * style.line_spacing.clamp(0.8, 4.0);
     let pad_x = (px * 0.3).round();
-    let block_h = lh * lines.len() as f32;
-    let (line_override, align_override) = vtt_overrides(&c.settings);
-    let align = align_override.unwrap_or(style.align);
-    let margin = style.margin.clamp(0.0, 0.45) * h as f32;
-    let top = match (line_override, style.anchor) {
-        (Some(f), _) => (f * h as f32).min(h as f32 - block_h),
-        (None, CaptionAnchor::Top) => margin,
-        (None, CaptionAnchor::Middle) => (h as f32 - block_h) / 2.0,
-        (None, CaptionAnchor::Bottom) => h as f32 - margin - block_h,
-    }
-    .max(0.0)
-    .round();
-    let side = w as f32 * 0.05;
-    let widths: Vec<f32> = lines.iter().map(|l| filmcraft_text::measure(l, &ts)).collect();
-    let xs: Vec<f32> = widths
-        .iter()
-        .map(|&lw| match align {
-            CaptionAlign::Left => side + pad_x,
-            CaptionAlign::Right => w as f32 - side - pad_x - lw,
-            CaptionAlign::Center => (w as f32 - lw) / 2.0,
-        })
-        .collect();
     let outline = (style.outline * scale).clamp(0.0, MAX_OUTLINE_RADIUS);
     let grow = outline.ceil() + 1.0;
-    let bx0 = xs.iter().zip(&widths).map(|(x, _)| x - pad_x - grow).fold(f32::MAX, f32::min).floor();
-    let bx1 = xs.iter().zip(&widths).map(|(x, lw)| x + lw + pad_x + grow).fold(f32::MIN, f32::max).ceil();
+    let (line_override, align_override) = vtt_overrides(&c.settings);
+    let align = match align_override.unwrap_or(style.align) {
+        CaptionAlign::Left => Align::Left,
+        CaptionAlign::Right => Align::Right,
+        CaptionAlign::Center => Align::Center,
+    };
+    let width = (frame_w * 0.9 - 2.0 * (pad_x + grow)).max(1.0);
+    let max_rows = ((frame_h - 2.0 * grow) / lh).floor().max(1.0);
+    let nominal_lh = (vm.ascent + vm.descent + vm.line_gap).max(px * 0.5);
+    let para = ParagraphStyle {
+        align,
+        leading: lh - nominal_lh,
+        width: Some(width),
+        // The text box keeps the first row and omits trailing rows below the available height.
+        height: Some((max_rows - 1.0) * lh + vm.ascent + vm.descent),
+        break_long_words: true,
+        ..Default::default()
+    };
+    let shaped = layout(plain, &ts, &para);
+    let leftmost = shaped.lines.iter().map(|line| line.x).fold(f32::INFINITY, f32::min);
+    let rightmost = shaped.lines.iter().map(|line| line.x + line.width).fold(f32::NEG_INFINITY, f32::max);
+    let horizontal_pad = pad_x + grow;
+    let dx = style.offset[0].clamp(-1.0, 1.0) * frame_w;
+    let x = ((frame_w - width) / 2.0 + dx).clamp(horizontal_pad - leftmost, (frame_w - horizontal_pad - rightmost).max(horizontal_pad - leftmost));
+    let block_h = lh * shaped.lines.len() as f32;
+    let margin = style.margin.clamp(0.0, 0.45) * frame_h;
+    let dy = style.offset[1].clamp(-1.0, 1.0) * frame_h;
+    let top = match (line_override, style.anchor) {
+        (Some(f), _) => f * frame_h,
+        (None, CaptionAnchor::Top) => margin,
+        (None, CaptionAnchor::Middle) => (frame_h - block_h) / 2.0,
+        (None, CaptionAnchor::Bottom) => frame_h - margin - block_h,
+    };
+    let top = (top + dy).clamp(grow, (frame_h - block_h - grow).max(grow)).round();
+    let bx0 = (x + leftmost - horizontal_pad).floor();
+    let bx1 = (x + rightmost + horizontal_pad).ceil();
     let by0 = (top - grow).floor();
     let by1 = (top + block_h + grow).ceil();
-    // Text can be wider than the frame (an unbroken imported WebVTT word, for example). Raster
-    // only the visible intersection; `draw` receives the original coordinates and clips into it.
-    let (left, top) = (bx0.clamp(0.0, w as f32), by0.clamp(0.0, h as f32));
-    let (right, bottom) = (bx1.clamp(0.0, w as f32), by1.clamp(0.0, h as f32));
-    if right <= left || bottom <= top {
+    let (left, upper) = (bx0.clamp(0.0, frame_w), by0.clamp(0.0, frame_h));
+    let (right, bottom) = (bx1.clamp(0.0, frame_w), by1.clamp(0.0, frame_h));
+    if right <= left || bottom <= upper {
         return None;
     }
-    let (ox, oy) = (left as i32, top as i32);
-    let (ow, oh) = ((right - left) as usize, (bottom - top) as usize);
+    let (ox, oy) = (left as i32, upper as i32);
+    let (ow, oh) = ((right - left) as usize, (bottom - upper) as usize);
     if ow.checked_mul(oh).is_none_or(|pixels| pixels > MAX_OVERLAY_PIXELS) {
         return None;
     }
-    let mut cover = vec![0.0f32; ow * oh];
-    let mut bg = vec![0.0f32; ow * oh];
-    for (i, line) in lines.iter().enumerate() {
-        let lt = top + lh * i as f32;
-        if style.background && style.background_color[3] > 0 {
-            let (x0, x1) = (xs[i] - pad_x, xs[i] + widths[i] + pad_x);
+    let mut bg = if style.background && style.background_color[3] > 0 { vec![0.0f32; ow * oh] } else { Vec::new() };
+    if !bg.is_empty() {
+        for (i, line) in shaped.lines.iter().enumerate().filter(|(_, line)| line.width > 0.0) {
+            let lt = top + lh * i as f32;
+            let (x0, x1) = (x + line.x - pad_x, x + line.x + line.width + pad_x);
             let (y0, y1) = (lt, lt + lh);
             for y in (y0.floor() as i32).max(oy)..(y1.ceil() as i32).min(oy + oh as i32) {
                 let fy = ((y as f32 + 1.0).min(y1) - (y as f32).max(y0)).clamp(0.0, 1.0);
@@ -190,13 +183,11 @@ pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> 
                 }
             }
         }
-        let baseline = lt + (lh - (asc + desc)) / 2.0 + asc;
-        let l = layout(line, &ts, &ParagraphStyle::default());
-        let mut m = filmcraft_text::Mask { w: ow, h: oh, a: std::mem::take(&mut cover) };
-        render::draw(&l, &render::at(xs[i], baseline.round()), &mut m, (ox, oy));
-        cover = m.a;
     }
-    let stroke = if outline > 0.0 { dilate(&cover, ow, oh, outline) } else { Vec::new() };
+    let mut cover = filmcraft_text::Mask { w: ow, h: oh, a: vec![0.0; ow * oh] };
+    let dy = top + (lh - (vm.ascent + vm.descent)) / 2.0;
+    render::draw(&shaped, &render::at(x, dy), &mut cover, (ox, oy));
+    let stroke = if outline > 0.0 { dilate(&cover.a, ow, oh, outline) } else { Vec::new() };
     let (tc, bc, oc) = (lin(style.color), lin(style.background_color), lin(style.outline_color));
     let mut out = vec![0.0f32; ow * oh * 4];
     for j in 0..ow * oh {
@@ -208,11 +199,13 @@ pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> 
                 }
             }
         };
-        over(&mut p, bc, bg[j]);
+        if !bg.is_empty() {
+            over(&mut p, bc, bg[j]);
+        }
         if !stroke.is_empty() {
             over(&mut p, oc, stroke[j]);
         }
-        over(&mut p, tc, cover[j]);
+        over(&mut p, tc, cover.a[j]);
         out[j * 4..j * 4 + 4].copy_from_slice(&p);
     }
     Some(Overlay { x: ox, y: oy, w: ow, h: oh, px: out })
@@ -276,12 +269,67 @@ pub fn track_overlay(track: &CaptionTrack, t: Tick, w: usize, h: usize) -> Optio
         return None;
     }
     let c = track.caption_at(t)?;
-    render_caption(c, &track.style, w, h)
+    render_track_caption(c, &track.style, vod_track(track), w, h)
+}
+
+// Stack bottom-anchored dialogue upwards, using space below only when needed. Leave
+// the authored position intact if the available frame cannot fit another block.
+fn free_y(current: &Overlay, placed: &[usize], overlays: &[Overlay], frame_height: i32) -> i32 {
+    let neighbours = placed.iter().map(|&i| &overlays[i]).filter(|o| current.x < o.x + o.w as i32 && o.x < current.x + current.w as i32);
+    let height = current.h as i32;
+    let fits = |y: i32| y >= 0 && y + height <= frame_height && neighbours.clone().all(|o| y + height <= o.y || y >= o.y + o.h as i32);
+    if fits(current.y) {
+        return current.y;
+    }
+    neighbours
+        .clone()
+        .flat_map(|o| [o.y - height, o.y + o.h as i32])
+        .filter(|&y| fits(y))
+        .min_by_key(|&y| (y > current.y, y.abs_diff(current.y)))
+        .unwrap_or(current.y)
 }
 
 /// Overlays of every visible caption track of a sequence at `t`, bottom track first.
 pub fn sequence_overlays(seq: &Sequence, t: Tick, w: usize, h: usize) -> Vec<Overlay> {
-    seq.caption_tracks.iter().rev().filter_map(|tr| track_overlay(tr, t, w, h)).collect()
+    layout_overlays(seq, t, w, h, |_, _| {})
+}
+
+/// The track and original top edge for each displayed overlay, in compositor order.
+pub fn positioned_tracks(seq: &Sequence, t: Tick, w: usize, h: usize) -> impl DoubleEndedIterator<Item = (&CaptionTrack, i32, Overlay)> {
+    let mut tracks = Vec::new();
+    let overlays = layout_overlays(seq, t, w, h, |track, y| tracks.push((track, y)));
+    tracks.into_iter().zip(overlays).map(|((track, y), overlay)| (track, y, overlay))
+}
+
+fn layout_overlays<'a>(seq: &'a Sequence, t: Tick, w: usize, h: usize, mut visible: impl FnMut(&'a CaptionTrack, i32)) -> Vec<Overlay> {
+    let mut overlays = Vec::new();
+    let mut speakers = Vec::new();
+    for track in seq.caption_tracks.iter().rev().filter(|tr| tr.enabled) {
+        let Some(cue) = track.caption_at(t) else { continue };
+        let Some(overlay) = render_track_caption(cue, &track.style, vod_track(track), w, h) else { continue };
+        if speaker_track(track) {
+            let style = &track.style;
+            let auto = style.offset == [0.0; 2]
+                && style.anchor == CaptionAnchor::Bottom
+                && style.align == CaptionAlign::Center
+                && vtt_overrides(&cue.settings) == (None, None);
+            speakers.push((auto, cue.start, overlays.len()));
+        }
+        visible(track, overlay.y);
+        overlays.push(overlay);
+    }
+    if speakers.len() > 1 {
+        // Manual positions take priority, then earlier dialogue. Preserve the compositor's z-order.
+        speakers.sort_unstable();
+        let mut placed = Vec::with_capacity(speakers.len());
+        for (auto, _, index) in speakers {
+            if auto {
+                overlays[index].y = free_y(&overlays[index], &placed, &overlays, h as i32);
+            }
+            placed.push(index);
+        }
+    }
+    overlays
 }
 
 #[cfg(test)]
@@ -351,6 +399,20 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_shorter_than_four_pixels_does_not_panic() {
+        // The shared output-size contract allows heights from one pixel, but the font-size clamp
+        // below used to take 4.0 and the frame height as its bounds and panic from one to three.
+        for h in [1usize, 2, 3] {
+            let o = render_caption(&cap("Short"), &CaptionStyle::default(), 1080, h);
+            if let Some(o) = o {
+                assert!(o.w <= 1080 && o.h <= h, "h {h}: {}x{}", o.w, o.h);
+            }
+        }
+        // Four pixels is the shortest frame that keeps the four-pixel minimum, and it still renders.
+        assert!(render_caption(&cap("Short"), &CaptionStyle::default(), 1080, 4).is_some());
+    }
+
+    #[test]
     fn wraps_and_composites() {
         let long = "word ".repeat(60);
         let o = render_caption(&cap(&long), &CaptionStyle::default(), 640, 360).unwrap();
@@ -361,11 +423,13 @@ mod tests {
     }
 
     #[test]
-    fn overlay_is_clipped_to_the_frame_for_an_unbroken_word() {
-        let o = render_caption(&cap(&"W".repeat(10_000)), &CaptionStyle::default(), 640, 360).unwrap();
-        assert!(o.x >= 0 && o.y >= 0);
-        assert!(o.w <= 640 && o.h <= 360, "{}x{}", o.w, o.h);
-        assert!(o.w.checked_mul(o.h).unwrap() <= MAX_OVERLAY_PIXELS);
+    fn narrow_frame_wraps_an_unbroken_word_and_bounds_overheight_cues() {
+        let st = CaptionStyle { background: false, ..Default::default() };
+        let single = render_caption(&cap("WWWW"), &st, 320, 180).unwrap();
+        let wrapped = render_caption(&cap(&"W".repeat(80)), &st, 320, 180).unwrap();
+        let very_long = render_caption(&cap(&"W".repeat(1000)), &st, 320, 180).unwrap();
+        assert!(wrapped.h > single.h && wrapped.w <= 320 * 9 / 10);
+        assert!(very_long.h > wrapped.h && very_long.y >= 0 && very_long.y as usize + very_long.h <= 180);
     }
 
     #[test]
@@ -455,149 +519,6 @@ mod tests {
         for font in ["", "  ", "No Such Font 123"] {
             let st = CaptionStyle { font: font.into(), ..Default::default() };
             assert_eq!(render_caption(&cap("Hello"), &st, 1280, 720), Some(inter.clone()), "font {font:?}");
-        }
-    }
-
-    /// `render_caption` as it was before the caption box settings (#3354-#3358), kept verbatim
-    /// (with the SemiBold face inlined) so every new style field can prove its default leaves
-    /// existing projects pixel-identical.
-    #[allow(clippy::needless_range_loop)]
-    fn reference_render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> Option<Overlay> {
-        if w == 0 || h == 0 {
-            return None;
-        }
-        let scale = h as f32 / 1080.0;
-        let px = (style.size.clamp(4.0, MAX_CAPTION_SIZE_1080) * scale).clamp(4.0, h as f32);
-        let max_w = w as f32 * 0.9;
-        let family = if style.font.trim().is_empty() { filmcraft_text::fonts::DEFAULT_FAMILY } else { style.font.trim() };
-        let ts = TextStyle { family: family.into(), style: "SemiBold".into(), size: px, ..Default::default() };
-        let mut lines: Vec<String> = Vec::new();
-        // (speaker names are metadata; like Premiere, they are not burned in)
-        for l in c.plain_lines() {
-            lines.extend(wrap(l.trim(), &ts, max_w));
-        }
-        lines.retain(|l| !l.is_empty());
-        if lines.is_empty() {
-            return None;
-        }
-        let vm = filmcraft_text::fonts::face(filmcraft_text::resolve(&ts.family, &ts.style).face).metrics(px);
-        let (asc, desc) = (vm.ascent, vm.descent);
-        let lh = px * style.line_spacing.clamp(0.8, 4.0);
-        let pad_x = (px * 0.3).round();
-        let block_h = lh * lines.len() as f32;
-        let (line_override, align_override) = vtt_overrides(&c.settings);
-        let align = align_override.unwrap_or(style.align);
-        let margin = style.margin.clamp(0.0, 0.45) * h as f32;
-        let top = match (line_override, style.anchor) {
-            (Some(f), _) => (f * h as f32).min(h as f32 - block_h),
-            (None, CaptionAnchor::Top) => margin,
-            (None, CaptionAnchor::Middle) => (h as f32 - block_h) / 2.0,
-            (None, CaptionAnchor::Bottom) => h as f32 - margin - block_h,
-        }
-        .max(0.0)
-        .round();
-        let side = w as f32 * 0.05;
-        let widths: Vec<f32> = lines.iter().map(|l| filmcraft_text::measure(l, &ts)).collect();
-        let xs: Vec<f32> = widths
-            .iter()
-            .map(|&lw| match align {
-                CaptionAlign::Left => side + pad_x,
-                CaptionAlign::Right => w as f32 - side - pad_x - lw,
-                CaptionAlign::Center => (w as f32 - lw) / 2.0,
-            })
-            .collect();
-        let outline = (style.outline * scale).clamp(0.0, MAX_OUTLINE_RADIUS);
-        let grow = outline.ceil() + 1.0;
-        let bx0 = xs.iter().zip(&widths).map(|(x, _)| x - pad_x - grow).fold(f32::MAX, f32::min).floor();
-        let bx1 = xs.iter().zip(&widths).map(|(x, lw)| x + lw + pad_x + grow).fold(f32::MIN, f32::max).ceil();
-        let by0 = (top - grow).floor();
-        let by1 = (top + block_h + grow).ceil();
-        // Text can be wider than the frame (an unbroken imported WebVTT word, for example). Raster
-        // only the visible intersection; `draw` receives the original coordinates and clips into it.
-        let (left, top) = (bx0.clamp(0.0, w as f32), by0.clamp(0.0, h as f32));
-        let (right, bottom) = (bx1.clamp(0.0, w as f32), by1.clamp(0.0, h as f32));
-        if right <= left || bottom <= top {
-            return None;
-        }
-        let (ox, oy) = (left as i32, top as i32);
-        let (ow, oh) = ((right - left) as usize, (bottom - top) as usize);
-        if ow.checked_mul(oh).is_none_or(|pixels| pixels > MAX_OVERLAY_PIXELS) {
-            return None;
-        }
-        let mut cover = vec![0.0f32; ow * oh];
-        let mut bg = vec![0.0f32; ow * oh];
-        for (i, line) in lines.iter().enumerate() {
-            let lt = top + lh * i as f32;
-            if style.background && style.background_color[3] > 0 {
-                let (x0, x1) = (xs[i] - pad_x, xs[i] + widths[i] + pad_x);
-                let (y0, y1) = (lt, lt + lh);
-                for y in (y0.floor() as i32).max(oy)..(y1.ceil() as i32).min(oy + oh as i32) {
-                    let fy = ((y as f32 + 1.0).min(y1) - (y as f32).max(y0)).clamp(0.0, 1.0);
-                    for x in (x0.floor() as i32).max(ox)..(x1.ceil() as i32).min(ox + ow as i32) {
-                        let fx = ((x as f32 + 1.0).min(x1) - (x as f32).max(x0)).clamp(0.0, 1.0);
-                        let j = (y - oy) as usize * ow + (x - ox) as usize;
-                        bg[j] = (bg[j] + fx * fy).min(1.0);
-                    }
-                }
-            }
-            let baseline = lt + (lh - (asc + desc)) / 2.0 + asc;
-            let l = layout(line, &ts, &ParagraphStyle::default());
-            let mut m = filmcraft_text::Mask { w: ow, h: oh, a: std::mem::take(&mut cover) };
-            render::draw(&l, &render::at(xs[i], baseline.round()), &mut m, (ox, oy));
-            cover = m.a;
-        }
-        let stroke = if outline > 0.0 { dilate(&cover, ow, oh, outline) } else { Vec::new() };
-        let (tc, bc, oc) = (lin(style.color), lin(style.background_color), lin(style.outline_color));
-        let mut out = vec![0.0f32; ow * oh * 4];
-        for j in 0..ow * oh {
-            let mut p = [0.0f32; 4];
-            let over = |p: &mut [f32; 4], c: [f32; 4], a: f32| {
-                if a > 0.0 {
-                    for k in 0..4 {
-                        p[k] = c[k] * a + p[k] * (1.0 - c[3] * a);
-                    }
-                }
-            };
-            over(&mut p, bc, bg[j]);
-            if !stroke.is_empty() {
-                over(&mut p, oc, stroke[j]);
-            }
-            over(&mut p, tc, cover[j]);
-            out[j * 4..j * 4 + 4].copy_from_slice(&p);
-        }
-        Some(Overlay { x: ox, y: oy, w: ow, h: oh, px: out })
-    }
-
-    /// Styles and captions existing projects use, at the frame sizes they are drawn at.
-    fn reference_cases() -> Vec<(Caption, CaptionStyle, usize, usize)> {
-        let (long, unbroken) = ("word ".repeat(40), "x".repeat(300));
-        let texts = ["Hello world", "Two\nlines here", long.as_str(), unbroken.as_str(), "<i>Styled</i> &amp; done"];
-        let styles = [
-            CaptionStyle::default(),
-            CaptionStyle { anchor: CaptionAnchor::Top, align: CaptionAlign::Left, size: 40.0, ..Default::default() },
-            CaptionStyle { anchor: CaptionAnchor::Middle, align: CaptionAlign::Right, line_spacing: 1.6, ..Default::default() },
-            CaptionStyle { outline: 3.0, background_color: [20, 40, 200, 128], margin: 0.31, ..Default::default() },
-            CaptionStyle { background: false, font: "Noto Serif".into(), ..Default::default() },
-            CaptionStyle { size: 200.0, margin: 0.0, anchor: CaptionAnchor::Top, ..Default::default() },
-        ];
-        let mut out = Vec::new();
-        for (w, h) in [(1920, 1080), (1280, 720), (1080, 1920), (640, 360)] {
-            for st in &styles {
-                for t in texts {
-                    let mut c = cap(t);
-                    out.push((c.clone(), st.clone(), w, h));
-                    c.settings = "line:30% align:end".into();
-                    out.push((c, st.clone(), w, h));
-                }
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn default_style_renders_like_the_reference() {
-        for (c, st, w, h) in reference_cases() {
-            assert_eq!(render_caption(&c, &st, w, h), reference_render_caption(&c, &st, w, h), "{:?} {w}x{h} {st:?}", c.text);
         }
     }
 

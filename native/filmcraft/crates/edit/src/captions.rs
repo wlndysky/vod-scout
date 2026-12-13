@@ -216,6 +216,42 @@ pub fn move_captions(seq: &mut Sequence, ids: &[ClipId], delta: Tick) -> Result<
     Ok(d)
 }
 
+/// Whether one caption can move to another track at its original time.
+pub fn can_retrack_caption(seq: &Sequence, id: ClipId, track: TrackId) -> bool {
+    retrack_indices(seq, id, track).is_ok()
+}
+
+fn retrack_indices(seq: &Sequence, id: ClipId, track: TrackId) -> Result<(usize, usize, usize, usize)> {
+    let tracks = &seq.caption_tracks;
+    let (source, index) =
+        tracks.iter().enumerate().find_map(|(i, tr)| tr.captions.iter().position(|c| c.id == id).map(|j| (i, j))).ok_or(EditError::NoItem(id))?;
+    let dest = tracks.iter().position(|tr| tr.id == track).ok_or(EditError::NoTrack(track))?;
+    if tracks[source].locked || tracks[dest].locked {
+        return Err(EditError::Locked);
+    }
+    if source == dest {
+        return Err(EditError::Nothing);
+    }
+
+    let caption = &tracks[source].captions[index];
+    let dest_captions = &tracks[dest].captions;
+    let at = dest_captions.partition_point(|c| c.start < caption.start);
+    if (at > 0 && dest_captions[at - 1].end() > caption.start) || dest_captions.get(at).is_some_and(|c| c.start < caption.end()) {
+        return Err(EditError::Other("another caption overlaps this time on the destination track".into()));
+    }
+    Ok((source, index, dest, at))
+}
+
+/// Move one caption to another track without changing its timing or overwriting captions.
+pub fn retrack_caption(seq: &mut Sequence, id: ClipId, track: TrackId) -> Result<()> {
+    let (source, index, dest, at) = retrack_indices(seq, id, track)?;
+    let tracks = &mut seq.caption_tracks;
+
+    let caption = tracks[source].captions.remove(index);
+    tracks[dest].captions.insert(at, caption);
+    Ok(())
+}
+
 /// Place copies of `captions` on `track`, overwriting what lies under them (captions there are cut
 /// back, split or removed), as Paste and Option-drag do. The copies keep their text, speaker and
 /// settings at their own `start`/`duration`, and get new ids (returned in time order).

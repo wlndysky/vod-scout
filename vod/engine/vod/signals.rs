@@ -25,22 +25,15 @@ pub(super) struct Found {
 
 /// Find the recording's signals and moments and store the signals. `None` when there is nothing
 /// to search (no subtitles and no chat log).
-fn search(db: &Store, rec: i64, duration_ms: i64) -> std::result::Result<Option<Found>, String> {
-    let current = db.recording(rec).map_err(|e| e.to_string())?.current_transcript_id;
-    let cues = match current {
-        Some(id) => db.cues(id).map_err(|e| e.to_string())?,
-        None => Vec::new(),
-    };
+fn search(db: &Store, rec: i64, duration_ms: i64, heard: &[vod_signals::Cue<'_>], ordinary: bool) -> std::result::Result<Option<Found>, String> {
     let source = db.danmaku_source(rec).map_err(|e| e.to_string())?;
-    if cues.is_empty() && source.is_none() {
+    if heard.is_empty() && source.is_none() {
         return Ok(None);
     }
     let offset = source.as_ref().map_or(0, |s| s.offset_ms);
     let paid_rows = if source.is_some() { db.danmaku_paid(rec, MIN_GIFT).map_err(|e| e.to_string())? } else { Vec::new() };
     let buckets = if source.is_some() { db.danmaku_buckets(rec).map_err(|e| e.to_string())? } else { Vec::new() };
 
-    let heard: Vec<vod_signals::Cue<'_>> =
-        cues.iter().map(|c| vod_signals::Cue { start_ms: c.start_ms, end_ms: c.end_ms, text: &c.text, event: c.event.as_deref() }).collect();
     let paid_kind = |k: ChatKind| match k {
         ChatKind::SuperChat => PaidKind::SuperChat,
         ChatKind::Membership => PaidKind::Membership,
@@ -55,25 +48,28 @@ fn search(db: &Store, rec: i64, duration_ms: i64) -> std::result::Result<Option<
         .map(|b| vod_signals::Bucket { start_ms: b.bucket.saturating_mul(BUCKET_MS).saturating_add(offset), events: b.events, users: b.users })
         .collect();
 
-    let mut signals = vod_signals::thanks(&heard, &paid, &[]);
-    signals.extend(vod_signals::reactions(&heard));
+    let mut signals = vod_signals::thanks(heard, &paid, &[]);
+    signals.extend(vod_signals::reactions(heard));
     signals.extend(vod_signals::peaks(&activity, BUCKET_MS));
     signals.retain(|s| s.end_ms > 0 && s.start_ms < duration_ms);
     // only a calibration that would move the chat log by a second or more is worth offering
-    let calibration = if heard.is_empty() { None } else { vod_signals::calibrate(&heard, &logged).filter(|c| (c.offset_ms - offset).abs() >= 1000) };
+    let calibration =
+        if ordinary && !heard.is_empty() { vod_signals::calibrate(heard, &logged).filter(|c| (c.offset_ms - offset).abs() >= 1000) } else { None };
 
-    let rows: Vec<vod_store::SignalRow> = signals
-        .iter()
-        .map(|s| vod_store::SignalRow {
-            kind: s.kind.code().to_string(),
-            source: if s.kind == Kind::ChatPeak { "danmaku" } else { "subtitles" }.to_string(),
-            start_ms: s.start_ms,
-            end_ms: s.end_ms,
-            strength: f64::from(s.strength),
-            detail: s.detail.clone(),
-        })
-        .collect();
-    db.replace_signals(rec, &rows).map_err(|e| e.to_string())?;
+    if ordinary {
+        let rows: Vec<vod_store::SignalRow> = signals
+            .iter()
+            .map(|s| vod_store::SignalRow {
+                kind: s.kind.code().to_string(),
+                source: if s.kind == Kind::ChatPeak { "danmaku" } else { "subtitles" }.to_string(),
+                start_ms: s.start_ms,
+                end_ms: s.end_ms,
+                strength: f64::from(s.strength),
+                detail: s.detail.clone(),
+            })
+            .collect();
+        db.replace_signals(rec, &rows).map_err(|e| e.to_string())?;
+    }
     let moments = vod_signals::moments(&signals, duration_ms);
     Ok(Some(Found { signals, moments, calibration }))
 }
@@ -88,7 +84,7 @@ fn origin(kind: Kind) -> Origin {
 
 /// Add the moments as pending candidates, skipping any that overlap one already there. Returns
 /// how many were added.
-fn add_moments(s: &mut Session, item: ItemId, review: &mut Review, moments: &[Moment]) -> Result<usize> {
+fn add_moments(s: &mut Session, item: ItemId, review: &mut Review, moments: &[Moment], group: Option<(i64, bool)>) -> Result<usize> {
     let mut strongest: Vec<&Moment> = moments.iter().collect();
     strongest.sort_by(|a, b| b.strength.total_cmp(&a.strength).then(a.start_ms.cmp(&b.start_ms)));
     let mut added = 0;
@@ -104,12 +100,14 @@ fn add_moments(s: &mut Session, item: ItemId, review: &mut Review, moments: &[Mo
             reason: m.kind.code().to_string(),
             source: origin(m.kind),
             score: (m.strength.clamp(0.0, 1.0) * 100.0).round() as u8,
+            group_version_id: group.map(|(version, _)| version),
+            group_dialogue_only: group.is_some_and(|(_, unassigned)| unassigned),
             ..Default::default()
         };
         if m.kind == Kind::Thanks && !m.detail.is_empty() {
             c.alt_titles = vec![m.detail.clone()];
         }
-        if review.candidates.iter().any(|old| super::analysis::overlaps(&c, old)) {
+        if review.candidates.iter().any(|old| old.group_version_id == c.group_version_id && super::analysis::overlaps(&c, old)) {
             continue;
         }
         if add(review, c).is_err() {
@@ -126,7 +124,10 @@ pub(super) fn highlights(s: &mut Session, p: &Value) -> Result<Value> {
     let item = target(s, p)?;
     let (db, rec) = data::recording(s, item).ok_or_else(|| bad("vod.highlights", "this recording has no work database entry"))?;
     let duration_ms = s.project.item(item).and_then(|i| i.as_media()).map_or(0, |m| m.duration().to_units_floor(1000));
-    let found = search(&db, rec, duration_ms)
+    let current = db.recording(rec).map_err(|e| bad("vod.highlights", e.to_string()))?.current_transcript_id;
+    let cues = current.map(|id| db.cues(id)).transpose().map_err(|e| bad("vod.highlights", e.to_string()))?.unwrap_or_default();
+    let heard: Vec<_> = cues.iter().map(|c| vod_signals::Cue { start_ms: c.start_ms, end_ms: c.end_ms, text: &c.text, event: c.event.as_deref() }).collect();
+    let found = search(&db, rec, duration_ms, &heard, true)
         .map_err(|e| bad("vod.highlights", e))?
         .ok_or_else(|| bad("vod.highlights", "Recognise speech or import subtitles or a chat log first"))?;
     let mut review = read(s, item)?;
@@ -134,7 +135,7 @@ pub(super) fn highlights(s: &mut Session, p: &Value) -> Result<Value> {
     let mut renamed = 0;
     for i in 0..review.candidates.len() {
         let c = &review.candidates[i];
-        if matches!(c.source, Origin::Thanks | Origin::Danmaku | Origin::Reaction) && review::is_time_title(&c.title) {
+        if c.group_version_id.is_none() && matches!(c.source, Origin::Thanks | Origin::Danmaku | Origin::Reaction) && review::is_time_title(&c.title) {
             let title = review::local_title(&review, Tick(c.start), Tick(c.end));
             if !review::is_time_title(&title) {
                 review.candidates[i].title = title;
@@ -142,7 +143,7 @@ pub(super) fn highlights(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
     }
-    let added = add_moments(s, item, &mut review, &found.moments)?;
+    let added = add_moments(s, item, &mut review, &found.moments, None)?;
     if added > 0 || renamed > 0 {
         save(s, item, &review)?;
     }
@@ -154,6 +155,28 @@ pub(super) fn highlights(s: &mut Session, p: &Value) -> Result<Value> {
         "added": added,
         "calibration": found.calibration,
     }))
+}
+
+pub(super) fn group_highlights(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "vod.group.highlights";
+    let item = target(s, p)?;
+    let version = p["version"].as_i64().ok_or_else(|| bad(CMD, "Import group dialogue first"))?;
+    let (db, recording, file) = data::verified_recording_source(s, item).ok_or_else(|| bad(CMD, "Import group dialogue first"))?;
+    let (version, cues) = db.group_subtitles(recording.id, Some(version), 0, i64::MAX).map_err(|e| bad(CMD, e.to_string()))?;
+    let heard: Vec<_> = cues.iter().map(|c| vod_signals::Cue { start_ms: c.cue.start_ms, end_ms: c.cue.end_ms, text: &c.cue.text, event: None }).collect();
+    let found =
+        search(&db, recording.id, recording.duration_ms, &heard, false).map_err(|e| bad(CMD, e))?.ok_or_else(|| bad(CMD, "Import group dialogue first"))?;
+    if !file.unchanged() {
+        return Err(bad(CMD, "Recording changed; confirm the group dialogue again"));
+    }
+    let mut review = read(s, item)?;
+    review.cues = cues.into_iter().map(super::group::review_cue).collect();
+    let added = add_moments(s, item, &mut review, &found.moments, Some((version.id, version.assigned == 0)))?;
+    if added > 0 {
+        review::save_candidates(s, item, &review.candidates)?;
+        s.vod_epoch += 1;
+    }
+    Ok(json!({"item":item.0,"version":version.id,"signals":found.signals.len(),"moments":found.moments.len(),"added":added}))
 }
 
 /// After new subtitles or a new chat log: find highlights quietly. Returns how many candidates were added;

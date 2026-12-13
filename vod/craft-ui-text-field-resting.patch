@@ -1,0 +1,17 @@
+diff --git a/crates/ui-widgets/src/text/text_field.rs b/crates/ui-widgets/src/text/text_field.rs
+--- a/crates/ui-widgets/src/text/text_field.rs
++++ b/crates/ui-widgets/src/text/text_field.rs
+@@ -169,6 +169,13 @@ impl<'a, C: Codec + Clone + 'static> TextField<'a, C> {
+         self
+     }
+ 
++    /// Shows alternate text while idle. Focus and editing use the bound value.
++    #[must_use]
++    pub fn resting(mut self, text: impl Into<String>) -> Self {
++        self.options.resting = Some(text.into());
++        self
++    }
++
+     /// A focused empty field takes Backspace and reports it in `EditResponse::empty_backspace`.
+     #[must_use]
+     pub fn reports_empty_backspace(mut self) -> Self {

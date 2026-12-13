@@ -1,6 +1,7 @@
 //! The recording overview strip: the whole recording at a glance — subtitle density or
 //! danmaku heat on top, candidate ranges below, the Source playhead across. Click or drag to seek.
 
+use super::style::Palette;
 use super::{State, View, select, status_color, tc};
 use crate::FilmcraftApp;
 use egui::{Color32, Rect, Sense, Shape, Stroke, pos2, vec2};
@@ -8,7 +9,7 @@ use filmcraft_time::Tick;
 use serde_json::json;
 
 pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state: &mut State, view: &View) {
-    let t = app.tokens;
+    let t = Palette::of(ui);
     ui.painter().rect_filled(rect, 3.0, t.app_bg);
     let inner = rect.shrink2(vec2(6.0, 4.0));
     let top = Rect::from_min_max(inner.min, pos2(inner.max.x, inner.max.y - 12.0));
@@ -31,7 +32,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
         }
         painter.add(Shape::line(pts, Stroke::new(1.0, stroke)));
     } else {
-        painter.text(top.center(), egui::Align2::CENTER_CENTER, tl!("No subtitles or danmaku yet"), crate::theme::Tokens::ui(11.0), t.text_faint);
+        painter.text(top.center(), egui::Align2::CENTER_CENTER, tl!("No subtitles or danmaku yet"), super::style::Palette::ui(11.0), t.text_faint);
     }
 
     // Lane: the listed candidates (filters applied) in their status colours; the selected one outlined.
@@ -57,7 +58,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
     let time_at = |x: f32| Tick(((((x - inner.min.x) / inner.width().max(1.0)).clamp(0.0, 1.0) as f64) * duration) as i64);
     if let Some(p) = resp.hover_pos() {
         let time = time_at(p.x);
-        let hovered = hit.iter().find(|(r, _)| r.contains(p)).and_then(|(_, id)| view.review.candidates.iter().find(|c| c.id == *id));
+        let hovered = hit.iter().rev().find(|(r, _)| r.contains(p)).and_then(|(_, id)| view.review.candidates.iter().find(|c| c.id == *id));
         let tip = match hovered {
             Some(c) => format!("{}\n{}", c.title, tc(Tick(c.start), view.rate)),
             None => tc(time, view.rate),
@@ -69,7 +70,7 @@ pub(super) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, state:
     app.auto.add_response("vod.overview", &resp, name);
     if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked() || resp.dragged()) {
         if resp.clicked()
-            && let Some((_, id)) = hit.iter().find(|(r, _)| r.contains(p))
+            && let Some((_, id)) = hit.iter().rev().find(|(r, _)| r.contains(p))
         {
             select(app, state, view, *id);
             return;

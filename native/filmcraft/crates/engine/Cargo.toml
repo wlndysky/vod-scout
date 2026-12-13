@@ -10,15 +10,18 @@ rust-version.workspace = true
 workspace = true
 
 [features]
+test-fixtures = ["filmcraft-media/test-fixtures"]
 default = []
 # Speech-to-text with Whisper (candle, CPU). Off by default and in wasm builds.
-whisper = ["filmcraft-speech/whisper"]
+whisper = ["craft-asr/candle"]
 # Speech-model downloads over HTTPS.
-speech-download = ["filmcraft-speech/download"]
+speech-download = ["craft-asr/download"]
 # Natural voices for Text to Speech: Kokoro-82M on candle (CPU) and their download.
-neural-voices = ["filmcraft-tts/kokoro", "speech-download"]
+neural-voices = ["filmcraft-tts/kokoro", "filmcraft-tts/download", "speech-download"]
 
 [dependencies]
+# `control`: the agent settings saved in the preferences (`integrations`); no UI and no network, every target.
+craft = { workspace = true, features = ["keymap", "control"] }
 filmcraft-time = { workspace = true }
 filmcraft-geom = { workspace = true }
 filmcraft-color = { workspace = true }
@@ -38,7 +41,7 @@ filmcraft-export = { workspace = true }
 filmcraft-format = { workspace = true }
 filmcraft-interchange = { workspace = true }
 filmcraft-captions = { workspace = true }
-filmcraft-speech = { workspace = true }
+craft-asr = { workspace = true }
 filmcraft-tts = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -51,14 +54,15 @@ web-time = "1"
 image = { version = "0.25", default-features = false, features = ["png", "gif"] }
 
 [dev-dependencies]
+filmcraft-media = { workspace = true, features = ["test-fixtures"] }
 filmcraft-testkit = { workspace = true }
-tempfile = "3"
 filmcraft-audio-dsp = { workspace = true, features = ["test-util"] }
 rayon = { workspace = true }
 filmcraft-dng = { workspace = true, features = ["writer"] }
 filmcraft-isobmff = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+dirs = "7"
 # VOD Scout: local speech recognition, and the work database (AI services with DPAPI-sealed
 # keys, recordings, subtitles, chat).
 vod-asr = { workspace = true }
@@ -68,4 +72,5 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 zeroize = "1"
 hmac = "0.12"
 sha2 = "0.10"
-
+tempfile = "3"
+zip = { version = "9.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }

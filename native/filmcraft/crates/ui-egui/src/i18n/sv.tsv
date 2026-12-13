@@ -1,7 +1,8 @@
+@id	language.name	Svenska
 # Swedish (sv) catalog. Columns, separated by a TAB:  context <TAB> source <TAB> translation
 #
 #   context  empty          a plain UI string; `source` is the English text in the code (`tl!("…")`,
-#                           a menu label, or a name the UI translates with `i18n::t`)
+#                           a menu label, or a name the UI translates with `I18N.t`)
 #   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns;
 #            translators may reorder them. A trailing "…" (dialog commands) is kept.
 #   lines starting with # and blank lines are ignored.
@@ -101,8 +102,6 @@
 	Delete Render Files In to Out	Radera renderingsfiler från in till ut
 	Delete Tracks…	Radera spår…
 	Delete Transcript	Radera transkription
-	Demo Footage	Demomaterial
-	Demo Project	Demoprojekt
 	Deselect All	Avmarkera alla
 	Detach Proxies	Koppla från proxyer
 	Display Mode	Visningsläge
@@ -452,10 +451,6 @@
 	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	Lägg till media i projektet. Släpp filer eller mappar var som helst i fönstret eller välj en källa nedan.
 	Browse files…	Bläddra bland filer…
 	Movies, audio and stills from disk	Filmer, ljud och stillbilder från disk
-	Demo footage	Demomaterial
-	Six procedural 1080p clips with sound	Sex procedurgenererade 1080p-klipp med ljud
-	Demo project	Demoprojekt
-	A cut sequence with transitions, effects and music	En klippt sekvens med övergångar, effekter och musik
 	Bars and Tone	Färgstaplar och ton
 	SMPTE HD bars with 1 kHz reference tone	SMPTE HD-färgstaplar med 1 kHz referenston
 	Community	Gemenskap
@@ -571,6 +566,7 @@
 	Create a caption track or import a caption file.	Skapa ett undertextspår eller importera en undertextfil.
 	Create new caption track	Skapa nytt undertextspår
 	Import captions file…	Importera undertextfil…
+	Import Captions…	Importera undertextfil…
 	New {format} track	Nytt {format}-spår
 	Add caption at playhead	Lägg till undertext vid spelmarkören
 	Split caption at playhead	Dela undertext vid spelmarkören
@@ -715,6 +711,7 @@
 	Camera Angle Metadata	Metadata för kameravinkel
 	Move source clips to Processed Clips bin	Flytta källklipp till binen Bearbetade klipp
 	Synchronized {n} clip group(s)	Synkroniserade {n} klippgrupp(er)
+	Synchronized {n} clip group(s). {skipped} clip(s) left in place because their audio did not match.	Synkroniserade {n} klippgrupp(er). {skipped} klipp ligger kvar eftersom deras ljud inte matchade.
 	Merged clip created	Sammanslaget klipp skapat
 	Multi-camera source sequence with {n} camera(s)	Flerkamerakällsekvens med {n} kamera/kameror
 	No multi-camera clip at the playhead	Inget flerkameraklipp vid spelmarkören
@@ -1223,7 +1220,6 @@
 	Delete Arrangement	Radera arrangemang
 	Drop media here to create sequence.	Släpp media här för att skapa en sekvens.
 	Double-click a sequence in the Project panel to open it here.	Dubbelklicka på en sekvens i projektpanelen för att öppna den här.
-	Open Demo Project	Öppna demoprojekt
 	Insert and overwrite sequences as nests or individual clips	Infoga och skriv över sekvenser som kapslade sekvenser eller enskilda klipp
 	Snap in Timeline (S)	Fäst i tidslinjen (S)
 	Caption track options	Alternativ för undertextspår
@@ -3751,6 +3747,10 @@
 	Toggle Color Grading Section	Växla färggraderingsavsnitt
 	Color Grading Section	Färggraderingsavsnitt
 	Read Video Scopes	Läs av videoskop
+	AV1 1080p Full HD	AV1 1080p Full HD
+	AV1 2160p 4K Ultra HD	AV1 2160p 4K Ultra HD
+	AV1 1920×1080, VBR 1 pass, 14 Mbps target, AAC 320 kbps	AV1 1920×1080, VBR 1 pass, mål 14 Mbps, AAC 320 kbps
+	AV1 3840×2160, VBR 1 pass, 35 Mbps target, AAC 320 kbps	AV1 3840×2160, VBR 1 pass, mål 35 Mbps, AAC 320 kbps
 	CQP (constant quantizer)	CQP (konstant kvantiserare)
 	Quantizer (QP)	Kvantiserare (QP)
 	Multipass	Flerpass

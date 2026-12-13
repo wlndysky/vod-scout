@@ -12,15 +12,21 @@
 
 mod ctc;
 mod fbank;
+pub mod http_download;
 mod model;
 pub mod segment;
 
 pub use ctc::{Line, Piece, Utterance, lines};
 pub use model::{Recognizer, default_workers};
 
-use filmcraft_speech::models::ModelFile;
+use craft_asr::transcribe::models::ModelFile;
+use craft_asr::{Consent, ModelManifest, Transport, TransportError, download_with};
+use reqwest::blocking::Client;
 use serde::Serialize;
+use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Every model takes 16 kHz mono samples in −1..1.
 pub const SAMPLE_RATE: usize = 16_000;
@@ -56,6 +62,8 @@ pub struct ModelInfo {
     pub license_url: &'static str,
     pub source: &'static str,
     #[serde(skip)]
+    revision: &'static str,
+    #[serde(skip)]
     pub files: &'static [ModelFile],
     #[serde(skip)]
     pub mirror: &'static [ModelFile],
@@ -75,26 +83,20 @@ impl ModelInfo {
     }
 }
 
-macro_rules! hf {
-    ($host:literal, $repo:literal, $rev:literal, $name:literal) => {
-        concat!("https://", $host, "/", $repo, "/resolve/", $rev, "/", $name)
-    };
-}
-
 const SV_REPO: &str = "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17";
 
 macro_rules! sense_voice_files {
-    ($host:literal) => {
+    ($base:literal) => {
         [
             ModelFile {
                 name: "model.int8.onnx",
-                url: hf!($host, "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17", "2365baeacb507f821a0c8120fcee3d484dba7a07", "model.int8.onnx"),
+                url: concat!($base, "/model.int8.onnx"),
                 sha256: "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
                 size: 239_233_841,
             },
             ModelFile {
                 name: "tokens.txt",
-                url: hf!($host, "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17", "2365baeacb507f821a0c8120fcee3d484dba7a07", "tokens.txt"),
+                url: concat!($base, "/tokens.txt"),
                 sha256: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
                 size: 315_894,
             },
@@ -102,8 +104,11 @@ macro_rules! sense_voice_files {
     };
 }
 
-const SV_FILES: [ModelFile; 2] = sense_voice_files!("huggingface.co");
-const SV_MIRROR: [ModelFile; 2] = sense_voice_files!("hf-mirror.com");
+const SV_FILES: [ModelFile; 2] =
+    sense_voice_files!("https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07");
+const SV_MIRROR: [ModelFile; 2] = sense_voice_files!(
+    "https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue/resolve/73eca47697f980daa3d16112404174b6b950b514"
+);
 
 const CATALOGUE: [ModelInfo; 1] = [ModelInfo {
     id: "sense-voice-int8",
@@ -113,6 +118,7 @@ const CATALOGUE: [ModelInfo; 1] = [ModelInfo {
     license: "FunASR Model License",
     license_url: "https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE",
     source: SV_REPO,
+    revision: "2365baeacb507f821a0c8120fcee3d484dba7a07",
     files: &SV_FILES,
     mirror: &SV_MIRROR,
 }];
@@ -131,9 +137,73 @@ pub fn recommended() -> &'static ModelInfo {
 }
 
 /// Download the missing files of `model` into `models_dir`, each checked against its pinned
-/// SHA-256 and size before it is renamed into place; `mirror` uses hf-mirror.com instead of
+/// SHA-256 and size before it is renamed into place; `mirror` uses ModelScope instead of
 /// huggingface.co. `progress(done, total, file)` returns `false` to cancel.
-pub fn download(model: &ModelInfo, models_dir: &Path, mirror: bool, progress: filmcraft_speech::models::DownloadProgress) -> Result<(), String> {
-    let files = if mirror { model.mirror } else { model.files };
-    filmcraft_speech::models::download_files(&model.dir(models_dir), files, progress).map_err(|e| e.to_string())
+pub fn download(model: &ModelInfo, models_dir: &Path, mirror: bool, progress: &mut dyn FnMut(u64, u64, &str) -> bool) -> Result<(), String> {
+    let manifest = ModelManifest {
+        id: model.id.into(),
+        name: model.name.into(),
+        repo: model.source.into(),
+        revision: model.revision.into(),
+        license: model.license.into(),
+        source_url: format!("https://huggingface.co/{}", model.source),
+        files: model.files.iter().map(|f| craft_asr::ModelFile { name: f.name.into(), url: f.url.into(), sha256: f.sha256.into(), bytes: f.size }).collect(),
+    };
+    let mut consent = Consent::new();
+    consent.accept(&manifest).map_err(|e| e.to_string())?;
+    let total = model.size();
+    if !progress(0, total, model.model_file) {
+        return Err("stopped".into());
+    }
+    let dir = model.dir(models_dir);
+    let transport = DownloadTransfer {
+        http: http_download::model_client(Duration::from_secs(20), Duration::from_secs(60)).map_err(|e| e.to_string())?,
+        files: model.files,
+        mirror: if mirror { model.mirror } else { &[] },
+        dir: &dir,
+        total,
+        verified: Cell::new(0),
+        progress: RefCell::new(progress),
+        stopped: Cell::new(false),
+    };
+    let result = download_with(&consent, &manifest, &dir, &transport, &mut |done, _| transport.verified.set(done));
+    if transport.stopped.get() {
+        return Err("stopped".into());
+    }
+    result.map_err(|e| e.to_string())?;
+    transport.progress.into_inner()(total, total, model.model_file);
+    Ok(())
+}
+
+type DownloadProgress<'a> = &'a mut dyn FnMut(u64, u64, &str) -> bool;
+
+struct DownloadTransfer<'a> {
+    http: Client,
+    files: &'a [ModelFile],
+    mirror: &'a [ModelFile],
+    dir: &'a Path,
+    total: u64,
+    verified: Cell<u64>,
+    progress: RefCell<DownloadProgress<'a>>,
+    stopped: Cell<bool>,
+}
+
+impl Transport for DownloadTransfer<'_> {
+    fn fetch(&self, url: &str, sink: &mut dyn Write) -> Result<(), TransportError> {
+        let file = self.files.iter().find(|f| f.url == url).ok_or_else(|| TransportError::new("unknown model file"))?;
+        let mirror = self.mirror.iter().find(|f| f.name == file.name);
+        let done = self.verified.get();
+        let mut progress = self.progress.borrow_mut();
+        let mut report = |received| {
+            let keep_going = progress(done + received, self.total, file.name);
+            self.stopped.set(!keep_going);
+            keep_going
+        };
+        if let Some(mirror) = mirror {
+            http_download::stream_into(&self.http, mirror.url, file.size, sink, &mut report)
+        } else {
+            http_download::download_into(&self.http, url, file.size, self.dir, sink, &mut report)
+        }
+        .map_err(|e| TransportError::new(format!("{}: {e}", file.name)))
+    }
 }

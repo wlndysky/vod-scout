@@ -1,11 +1,13 @@
-# Strings removed from the text before the release scan looks for leaks (doc 15, section 4).
+# Exact third-party paths and relative source locations excluded from path checks.
+# Relative path of the FilmCraft home panel, embedded by Rust diagnostics.
+crates\ui-egui\src\panels\home\recent.rs
 # One exact literal per line; '#' starts a comment. Never use wildcards here.
 #
 # Source of the entries below: the prebuilt ONNX Runtime static library that the `ort` crate
 # links in was compiled on Microsoft's CI agent, and its assertion/diagnostic strings carry that
 # agent's path (D:\a\ort-artifacts\ort-artifacts\...). It is not a developer's machine and we
 # cannot remap a prebuilt static library with --remap-path-prefix; each distinct path is listed
-# exactly, as section 7 of doc 15 requires. Regenerate this list if the ort/onnxruntime version
+# exactly. Regenerate this list if the ort/onnxruntime version
 # changes: scan the new executable and append the new exact paths.
 D:\a\ort-artifacts\ort-artifacts\onnxruntime\build\_deps\abseil_cpp-src\absl/base/internal/spinlock.h
 D:\a\ort-artifacts\ort-artifacts\onnxruntime\build\_deps\abseil_cpp-src\absl\base\internal\low_level_alloc.cc
